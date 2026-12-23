@@ -15,4 +15,4 @@ python -m vpp_core.data_sources --fetch
 | `case.csv` | cele 10 case: persoane, acasă ziua, încălzire, dispozitive | propriu |
 | `surse.csv` | sursa fiecărei valori din `dispozitive.csv` (coloana `sursa`) | |
 
-Prețul de import: `(PZU + 0,223 + 0,535) × 1,21` lei/kWh, după tarifele din 2026. Bateria: Deye SE-F16, 16 kWh pe modul, cost de uzură 0,20 lei/kWh.
+Prețul de import: `(PZU + 0,223 + 0,535) × 1,21` lei/kWh, după tarifele din 2026. Bateria: Deye SE-F16, 16 kWh pe modul, cost de uzură 0,20 lei pe kWh descărcat (10.010 lei / 50 MWh garantați). Valorile PVGIS sunt cele de la minutul 10 al fiecărei ore, nu medii orare.

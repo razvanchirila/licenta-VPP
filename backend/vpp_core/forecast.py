@@ -6,7 +6,7 @@ of the past, cut at the decision time by observe()), never the scenario.
     load    per house and slot: mean of the last n_days whole days of the same type (working day, or
             weekend / holiday of the DEER calendar in data_sources); any type when there is none yet; with
             no whole day at all, the DEER profile of the day type x the expected daily energy of the
-            house's appliances (load_model)
+            house's appliances, heating and cooling included (load_model)
     pv      per house: the latest whole day as a clear-sky index, r(s) = pv(s) / cs(s), so the forecast for
             slot s of day D is r(s) x cs(D, s), cs = scenario.pv_clear_sky_per_kwp shifted to the solar noon
             seen in the readings; for the rest of today x (csi_today + d) / (csi_ref + d) over the last
@@ -18,6 +18,7 @@ of the past, cut at the decision time by observe()), never the scenario.
 """
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -28,7 +29,7 @@ from vpp_core.params import CommunityParams
 from vpp_core.scenario import Scenario, pv_clear_sky_per_kwp, steps_per_day_of
 
 HISTORY_DAYS = 7             # meter history before a simulated week (scenario.past); real data: at most 9 in January
-PUBLICATION_HOUR = 13.0      # local time; SDAC / PZU closes at 12:00 CET (13:00 in Romania), results follow
+PUBLICATION_HOUR = 14.0      # local time; SDAC / PZU closes at 12:00 CET, final results ~12:57 CET (13:57 in Romania)
 LATITUDE_DEG = 46.5
 DEFAULT_DAILY_KWH = 11.0     # prior before reset() gives the expected energy of each house's appliances
 CLIMATE_CSI = 0.5            # clear-sky index before the first whole day of PV readings
@@ -38,7 +39,7 @@ PARTS = ("pv", "load", "price")
 
 def day_type(day: date) -> int:
     """0 = working day, 1 = weekend or public holiday (deer_day_type without the season)."""
-    return ds.deer_day_type(day) % 2
+    return int(ds.is_free_day(day))
 
 
 def published_steps(start: date, now: int, dt_h: float) -> int:
@@ -146,11 +147,22 @@ def _target_days(history: History, n: int) -> list[tuple[int, np.ndarray, np.nda
 
 
 def appliance_daily_kwh(community: CommunityParams) -> dict[str, np.ndarray]:
-    """season -> (n_houses,) expected kWh per day from each house's appliances (load_model.compose_house)."""
-    from vpp_core import load_model as lm
+    """season -> (n_houses,) expected kWh per day of each house (load_model.compose_house)."""
+    return _season_daily_kwh(tuple(house.id for house in community.houses))
 
-    houses = lm.compose_houses(house.id for house in community.houses)
-    return {season: np.array([house.kwh_per_day(season) for house in houses]) for season in lm.SEASONS}
+
+@functools.cache
+def _season_daily_kwh(house_ids: tuple[int, ...]) -> dict[str, np.ndarray]:
+    """The catalog's expected energy plus the mean of the thermal devices over the PVGIS year (season climate)."""
+    from vpp_core import load_model as lm
+    from vpp_core.scenario_real import real_weather
+
+    houses = lm.compose_houses(house_ids)
+    seasons = np.array([lm.season_of(date(ds.YEAR, 1, 1) + timedelta(days=d)) for d in range(365)])
+    year = lm.simulate_year(houses, 1.0, 0, real_weather(0, 365, 1.0))
+    thermal = {h.casa: year[h.casa]["termic"].reshape(365, 24).sum(axis=1) for h in houses}
+    return {season: np.array([h.kwh_per_day(season) + thermal[h.casa][seasons == season].mean() for h in houses])
+            for season in lm.SEASONS}
 
 
 class LoadForecaster:

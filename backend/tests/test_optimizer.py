@@ -218,8 +218,8 @@ def _total_cost(res, deg_cost: float, worst_price: float) -> float:
     """Energy bill + battery wear + the stored energy the run ends short of, bought back at the worst price.
     This is what the LP / MPC objective minimises; cost_lei alone ignores wear and the end SOC."""
     m = compute_metrics(res)["community"]
-    throughput = float((res.flows["ch"] + res.flows["dis"]).sum() * res.scenario.dt_h)
-    return m["cost_lei"] + deg_cost * throughput + max(0.0, -m["soc_delta_kwh"]) * worst_price
+    discharged = float(res.flows["dis"].sum() * res.scenario.dt_h)
+    return m["cost_lei"] + deg_cost * discharged + max(0.0, -m["soc_delta_kwh"]) * worst_price
 
 
 def test_mpc_with_forecast_errors_beats_rules_on_the_full_objective():

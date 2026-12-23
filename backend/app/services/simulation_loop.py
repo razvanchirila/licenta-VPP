@@ -5,7 +5,7 @@ switched-on devices -> controller dispatch -> batteries -> P2P trades -> persist
 advance clock and broadcast. With SIM_DATA=real the simulated calendar day is mapped to the same day of
 the data: PV from 2023, prices from SIM_PRICE_YEAR; otherwise both come from the synthetic generator.
 The MPC forecasts from Observations, the readings of the steps already simulated (restored from house_steps
-after a restart), and from the prices published for today and, after 13:00, tomorrow.
+after a restart), and from the prices published for today and, after 14:00, tomorrow.
 """
 from __future__ import annotations
 

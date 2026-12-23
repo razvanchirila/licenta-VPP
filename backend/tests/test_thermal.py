@@ -7,7 +7,7 @@ import pytest
 from vpp_core import thermal as th
 
 DT = 1 / 12
-MONDAY = date(2023, 1, 2)
+MONDAY = date(2025, 1, 6)
 
 
 def weather(temp, n_days=1, solar=0.0):
@@ -52,6 +52,8 @@ def test_nobody_home_lowers_the_setpoint_on_workdays_only():
     assert heat[round(12 / DT)] == th.HEAT_AWAY and cool[round(12 / DT)] == th.COOL_AWAY
     assert heat[round(18 / DT)] == th.HEAT_DAY and heat[round(3 / DT)] == th.HEAT_NIGHT
     saturday = th.setpoints(house, date(2023, 1, 7), DT)[0]
+    new_year = th.setpoints(house, date(2023, 1, 2), DT)[0]
+    assert new_year[round(12 / DT)] == th.HEAT_DAY                         # public holiday
     assert saturday[round(12 / DT)] == th.HEAT_DAY
 
 

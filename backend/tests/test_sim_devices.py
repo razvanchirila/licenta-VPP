@@ -234,8 +234,8 @@ def test_live_mpc_forecasts_from_the_recorded_steps_only(client, admin):
         assert history.n_obs == history.now == today + t + 3
         assert np.isfinite(history.pv_kw[:, today + t:]).all() and np.isnan(history.pv_kw[:, :today + t]).all()
         assert history.load_kw[index, today + t + 2] == pytest.approx(rows[-1]["load_kw"], abs=1e-3)
-        assert len(history.price_import) == today + sim.steps_per_day          # before 13:00: tomorrow not published
-        assert len(sim._history(round(13 / DT_H)).price_import) == today + 2 * sim.steps_per_day
+        assert len(history.price_import) == today + sim.steps_per_day          # before 14:00: tomorrow not published
+        assert len(sim._history(round(14 / DT_H)).price_import) == today + 2 * sim.steps_per_day
         sim.day, sim.t = DAY, t + 3
         assert client.post("/api/sim/step", headers=admin).json()["controller"] == "mpc"
     finally:

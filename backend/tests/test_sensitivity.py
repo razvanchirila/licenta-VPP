@@ -74,7 +74,7 @@ def test_study_rows_have_expected_keys_and_chart_renders(name, tmp_path):
     rows = sens.run_study(name, TINY)
     keys = sens.STUDIES[name].keys
     assert rows and all(set(keys) <= set(row) for row in rows)
-    assert all(np.isfinite(row["cost_lei"]) and row["wall_s"] >= 0 for row in rows)
+    assert all(np.isfinite(row["cost_adjusted_lei"]) and row["wall_s"] >= 0 for row in rows)
     sens.STUDIES[name].chart(rows, TINY, tmp_path / f"{name}.png")
     assert (tmp_path / f"{name}.png").stat().st_size > 0
 
@@ -85,8 +85,8 @@ def test_forecast_study_has_every_variant_and_references():
     assert {r["controller"] for r in rows if r["variant"] == "zgomot"} == {"mpc_ideal"}
     assert {r["controller"] for r in rows} == {"mpc", "mpc_ideal", "optim_lp", "vpp_reguli"}
     assert len(rows) == len(sens.TWO_SEASONS) * (len(sens.FORECAST_VARIANTS) + 2)
-    lp = {r["season"]: r["cost_lei"] for r in rows if r["controller"] == "optim_lp"}
-    perfect = {r["season"]: r["cost_lei"] for r in rows if r["variant"] == "perfecta"}
+    lp = {r["season"]: r["cost_adjusted_lei"] for r in rows if r["controller"] == "optim_lp"}
+    perfect = {r["season"]: r["cost_adjusted_lei"] for r in rows if r["variant"] == "perfecta"}
     for season in sens.TWO_SEASONS:                 # 1 day, horizon 24 h: the perfect-forecast MPC is the LP
         assert perfect[season] == pytest.approx(lp[season], abs=0.5)
 
@@ -108,4 +108,4 @@ def test_scale_study_cost_per_house_and_sizes():
     rows = sens.run_study("scale", TINY)
     assert {r["n_houses"] for r in rows} == {2, 10}
     for row in rows:
-        assert row["cost_per_house"] == pytest.approx(row["cost_lei"] / row["n_houses"])
+        assert row["cost_per_house"] == pytest.approx(row["cost_adjusted_lei"] / row["n_houses"])

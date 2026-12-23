@@ -157,7 +157,7 @@ def fetch_pv() -> np.ndarray:
     irradiance: dict[datetime, list[float]] = {}
     temperature: dict[datetime, list[float]] = {}
     for row in hourly:
-        utc = datetime.strptime(row["time"][:11], "%Y%m%d:%H").replace(tzinfo=UTC)   # PVGIS stamps HH:10, hour average
+        utc = datetime.strptime(row["time"][:11], "%Y%m%d:%H").replace(tzinfo=UTC)   # value at HH:10
         local = _to_local_naive(utc)
         if local.year == YEAR:
             power.setdefault(local, []).append(float(row["P"]) / 1000)   # W per kWp -> kW per kWp
@@ -281,11 +281,15 @@ def load_deer_weights() -> np.ndarray:
     return weights
 
 
+def is_free_day(day: date) -> bool:
+    """Weekend or public holiday (of the calendar year of the real data)."""
+    return day.weekday() >= 5 or day in HOLIDAYS_2023
+
+
 def deer_day_type(day: date) -> int:
     """Column index into DEER_COLUMNS."""
-    working = day.weekday() < 5 and day not in HOLIDAYS_2023
     warm = day.month in WARM_SEASON_MONTHS
-    return (0 if working else 1) + (0 if warm else 2)
+    return int(is_free_day(day)) + (0 if warm else 2)
 
 
 def fetch_all() -> None:

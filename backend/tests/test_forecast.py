@@ -93,11 +93,11 @@ def test_history_rejects_future_readings_and_unpublished_prices():
 
 # ---------------------------------------------------------------- prices
 
-def test_day_ahead_prices_published_at_13():
-    assert published_steps(MONDAY, 51, 0.25) == SPD               # 12:45: only today
-    assert published_steps(MONDAY, 52, 0.25) == 2 * SPD           # 13:00: tomorrow too
-    assert published_steps(MONDAY, 3 * SPD + 51, 0.25) == 4 * SPD
-    assert published_steps(MONDAY, 13, 1.0) == 2 * 24
+def test_day_ahead_prices_published_at_14():
+    assert published_steps(MONDAY, 55, 0.25) == SPD               # 13:45: only today
+    assert published_steps(MONDAY, 56, 0.25) == 2 * SPD           # 14:00: tomorrow too
+    assert published_steps(MONDAY, 3 * SPD + 55, 0.25) == 4 * SPD
+    assert published_steps(MONDAY, 14, 1.0) == 2 * 24
 
 
 def test_unpublished_slots_take_the_price_of_7_days_earlier_then_1_day():
@@ -255,8 +255,8 @@ def test_realise_over_the_import_limit_neighbours_discharge_before_a_house_sheds
 def _total_cost(res, deg_cost: float, worst_price: float, voll: float = 10.0) -> float:
     """Bill + wear + unserved load at VOLL + the stored energy the run ends short of, at the worst price."""
     m = compute_metrics(res)["community"]
-    throughput = float((res.flows["ch"] + res.flows["dis"]).sum() * res.scenario.dt_h)
-    return m["cost_lei"] + deg_cost * throughput + voll * m["shed_kwh"] + max(0.0, -m["soc_delta_kwh"]) * worst_price
+    discharged = float(res.flows["dis"].sum() * res.scenario.dt_h)
+    return m["cost_lei"] + deg_cost * discharged + voll * m["shed_kwh"] + max(0.0, -m["soc_delta_kwh"]) * worst_price
 
 
 @pytest.mark.parametrize(("season", "real"), [("iarna", False), ("vara", False), ("iarna", True), ("vara", True)])
@@ -284,3 +284,8 @@ def test_mpc_end_of_run_with_an_empty_battery_falls_back_to_the_current_soc():
     for battery, ch, dis in zip(batteries, dispatch.ch, dispatch.dis, strict=True):
         if battery is not None:
             battery.apply(ch, dis, scenario.dt_h)
+
+
+def test_load_prior_includes_heating():
+    kwh = appliance_daily_kwh(default_community())
+    assert 1.3 * kwh["intermediar"].sum() < kwh["iarna"].sum() < 260
