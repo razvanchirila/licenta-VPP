@@ -32,40 +32,29 @@ SUPPLY_MARGIN = 0.223       # lei/kWh, excl. VAT
 NETWORK_ADDER = 0.5345      # lei/kWh, excl. VAT
 VAT = 0.21
 
+PVGIS_STAMP_H = 1 / 6       # the satellite values are those of HH:10, not hourly means
+
 EXPORT_RULES = ("energie_activa", "pzu")
 LOAD_SOURCES = ("dispozitive", "deer")
 
 
-def resample_hourly(hourly: np.ndarray, dt_h: float) -> np.ndarray:
-    """(D, 24) hourly averages -> (D * 24 / dt_h,) step averages; interpolated, then rescaled so
-    each hour keeps its energy."""
+def sample_points(hourly: np.ndarray, dt_h: float) -> np.ndarray:
+    """(D, 24) values at HH:10 -> (D * 24 / dt_h,) step averages of the line through them. The averages are exact
+    integrals, so the energy does not depend on dt_h."""
     flat = np.asarray(hourly, dtype=float).ravel()
-    steps_per_hour = 1 / dt_h
-    if abs(steps_per_hour - round(steps_per_hour)) < 1e-9 and round(steps_per_hour) >= 1:
-        k = int(round(steps_per_hour))
-        if k == 1:
-            return flat.copy()
-        n_hours = len(flat)
-        hour_midpoints = np.arange(n_hours) + 0.5
-        step_midpoints = (np.arange(n_hours * k) + 0.5) / k
-        steps = np.interp(step_midpoints, hour_midpoints, flat).reshape(n_hours, k)
-        steps = np.clip(steps, 0, None)
-        hour_mean = steps.mean(axis=1, keepdims=True)
-        steps = np.where(hour_mean > 1e-12, steps * (flat[:, None] / np.where(hour_mean > 1e-12, hour_mean, 1.0)), 0.0)
-        return steps.ravel()
-    hours_per_step = dt_h
-    if abs(hours_per_step - round(hours_per_step)) < 1e-9 and 24 % int(round(hours_per_step)) == 0:
-        return flat.reshape(-1, int(round(hours_per_step))).mean(axis=1)
-    raise ValueError("dt_h must be 1/k hours or a whole number of hours dividing 24")
+    points = np.arange(len(flat)) + PVGIS_STAMP_H
+    edges = np.linspace(0, len(flat), round(len(flat) / dt_h) + 1)
+    knots = np.union1d(points, edges)
+    values = np.interp(knots, points, flat)
+    integral = np.concatenate([[0.0], np.cumsum(np.diff(knots) * (values[1:] + values[:-1]) / 2)])
+    return np.diff(np.interp(edges, knots, integral)) / dt_h
 
 
 def real_weather(first_day: int, n_days: int, dt_h: float) -> Weather:
-    """PVGIS temperature (interpolated between the hour midpoints) and plane irradiance (energy kept per hour)."""
-    temp = ds.load_temperature_c()[first_day : first_day + n_days].ravel()
-    hours = np.arange(len(temp)) + 0.5
-    steps = (np.arange(round(len(temp) / dt_h)) + 0.5) * dt_h
-    solar = resample_hourly(ds.load_irradiance_w_m2()[first_day : first_day + n_days], dt_h)
-    return Weather(np.interp(steps, hours, temp), solar)
+    """PVGIS temperature and plane irradiance."""
+    days = slice(first_day, first_day + n_days)
+    return Weather(sample_points(ds.load_temperature_c()[days], dt_h),
+                   sample_points(ds.load_irradiance_w_m2()[days], dt_h))
 
 
 def repeat_hourly(hourly: np.ndarray, dt_h: float) -> np.ndarray:
@@ -104,7 +93,7 @@ def _pv_from_pvgis(
 ) -> np.ndarray:
     """(n_houses, n_steps) kW: PVGIS kW/kWp x kWp x per-house scale (orientation), shifted +-1 step."""
     n_houses = community.n_houses
-    unit_kw = resample_hourly(ds.load_pv_kw_per_kwp()[first_day : first_day + n_days], dt_h)   # (n_steps,)
+    unit_kw = sample_points(ds.load_pv_kw_per_kwp()[first_day : first_day + n_days], dt_h)   # (n_steps,)
     kwp = np.array([house.pv_kwp for house in community.houses])
     scale = rng.uniform(0.92, 1.05, n_houses)
     shift = rng.integers(-1, 2, n_houses) if spd >= 48 else np.zeros(n_houses, dtype=int)

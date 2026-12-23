@@ -42,6 +42,7 @@ from pathlib import Path
 
 import numpy as np
 
+from vpp_core import data_sources as ds
 from vpp_core import thermal
 from vpp_core.params import CommunityParams
 from vpp_core.thermal import Weather
@@ -112,7 +113,7 @@ class Program:
         return self.durata_min / 60 * putere_w / 1000
 
     def runs_on(self, day: date) -> bool:
-        weekend = day.weekday() >= 5
+        weekend = ds.is_free_day(day)
         if self.zile == "lucru" and weekend or self.zile == "weekend" and not weekend:
             return False
         return self.sezon == "tot_anul" or self.sezon == season_of(day)

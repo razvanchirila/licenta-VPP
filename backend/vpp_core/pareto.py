@@ -38,7 +38,7 @@ from vpp_core.simulator import simulate
 PEAK_COSTS = (0.0, 0.5, 1.0, 2.0, 4.0, 6.0, 10.0, 20.0)   # lei/kW
 PARETO_SEASONS = ("iarna", "toamna")   # the seasons where import is large enough for the peak to matter
 SEASON_COLORS = {"iarna": COLORS["fara_baterie"], "toamna": COLORS["baterie_locala"]}
-CSV_KEYS = ["season", "seed", "peak_cost", "cost_lei", "peak_import_kw", "ssr"]
+CSV_KEYS = ["season", "seed", "peak_cost", "cost_adjusted_lei", "peak_import_kw", "ssr"]
 
 
 def run_one(task: tuple[str, int, float, int, float, bool, float | None, int]) -> dict:
@@ -49,14 +49,16 @@ def run_one(task: tuple[str, int, float, int, float, bool, float | None, int]) -
     controller = RealisticMPCController(weights=weights(deg_cost, peak_cost=peak_cost), name="mpc_varf")
     metrics = compute_metrics(simulate(community, scenario, controller))["community"]
     return {
-        "season": season, "seed": seed, "peak_cost": peak_cost, "cost_lei": metrics["cost_lei"],
+        "season": season, "seed": seed, "peak_cost": peak_cost,
+        "cost_adjusted_lei": metrics["cost_adjusted_lei"],
         "peak_import_kw": metrics["peak_import_kw"], "ssr": metrics["ssr"], "runtime_s": time.perf_counter() - t0,
     }
 
 
 def _describe(row: dict) -> str:
     return (f"{row['season']:<8} seed {row['seed']:<3} varf {row['peak_cost']:5.1f} lei/kW  "
-            f"cost {row['cost_lei']:8.1f} lei  varf {row['peak_import_kw']:5.1f} kW  ({row['runtime_s']:.1f} s)")
+            f"cost {row['cost_adjusted_lei']:8.1f} lei  varf {row['peak_import_kw']:5.1f} kW "
+            f"({row['runtime_s']:.1f} s)")
 
 
 def run_all(n_seeds: int, n_days: int, dt_h: float, workers: int | None,
@@ -82,7 +84,7 @@ def means(rows: list[dict]) -> dict[str, list[tuple[float, float, float]]]:
         for peak_cost in PEAK_COSTS:
             selected = [r for r in rows if r["season"] == season and r["peak_cost"] == peak_cost]
             if selected:
-                points.append((peak_cost, float(np.mean([r["cost_lei"] for r in selected])),
+                points.append((peak_cost, float(np.mean([r["cost_adjusted_lei"] for r in selected])),
                                float(np.mean([r["peak_import_kw"] for r in selected]))))
         if points:
             out[season] = points

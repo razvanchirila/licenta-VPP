@@ -32,7 +32,7 @@ def test_rows_are_per_day_and_monthly_factor():
         assert row["import_kwh_zi"] == pytest.approx(m["import_kwh"] / TINY.n_days)
         assert row["p2p_in_kwh_zi"] + row["p2p_out_kwh_zi"] == pytest.approx((m["p2p_in_kwh"] + m["p2p_out_kwh"]) / 2)
         assert row["cost_lei"] == pytest.approx(m["cost_lei"])
-        assert row["cost_luna_lei"] == pytest.approx(m["cost_lei"] * hr.MONTH_DAYS / TINY.n_days)
+        assert row["cost_luna_lei"] == pytest.approx(m["cost_adjusted_lei"] * hr.MONTH_DAYS / TINY.n_days)
     assert hr.monthly(70.0, 7) == pytest.approx(300.0)
 
 

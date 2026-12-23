@@ -13,7 +13,7 @@ from vpp_core.scenario_real import generate_scenario_real
 C = default_community()
 HEADER = ";".join(lm.COLUMNS)
 HOUSE_HEADER = ";".join(lm.HOUSE_COLUMNS)
-MONDAY = date(2023, 1, 2)
+MONDAY = date(2025, 1, 6)
 
 
 def write_csv(path, rows, header=HEADER):

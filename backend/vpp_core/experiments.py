@@ -24,7 +24,7 @@ def baseline_controllers() -> list[RuleBasedController]:
 
 
 COLUMNS = [
-    ("controller", "{:<40}"), ("cost_lei", "{:>9.1f}"), ("import_kwh", "{:>9.1f}"),
+    ("controller", "{:<40}"), ("cost_adjusted_lei", "{:>17.1f}"), ("import_kwh", "{:>9.1f}"),
     ("export_kwh", "{:>9.1f}"), ("p2p_kwh", "{:>8.1f}"), ("curtail_kwh", "{:>9.1f}"),
     ("shed_kwh", "{:>8.1f}"), ("soc_delta_kwh", "{:>7.1f}"), ("peak_import_kw", "{:>7.1f}"),
     ("scr", "{:>6.1%}"), ("ssr", "{:>6.1%}"),

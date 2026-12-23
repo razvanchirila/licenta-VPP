@@ -4,7 +4,8 @@ Per-house, per-month view of the evaluation: 4 seasons x N seeds x 6 strategies,
 Run from backend/:   python -m vpp_core.houses_report [--seeds 5] [--days 7] [--dt 0.25]
                                                        [--real [--price-year 2023|2025|2026]]
 Output: results/case.csv and results/case_luna.png (results/real/<price year>/... with --real).
-Monthly cost = cost of the simulated period x MONTH_DAYS / days (a 30-day month, linear extrapolation).
+Monthly cost = cost of the simulated period, SOC change included (metrics.cost_adjusted_lei), x MONTH_DAYS / days
+(a 30-day month, linear extrapolation).
 """
 from __future__ import annotations
 
@@ -45,9 +46,10 @@ MONTH_DAYS = 30
 CHART_SEASONS = ("iarna", "vara")
 
 DAILY = ("consum", "pv", "import", "export", "p2p_in", "p2p_out")
+COST_KEYS = ("cost_lei", "cost_adjusted_lei", "cost_luna_lei")
 KEYS = [
     "season", "controller", "house", "eticheta", "module", "baterie_kwh", "n", "days",
-    *[f"{name}_kwh_zi" for name in DAILY], "cost_lei", "cost_luna_lei",
+    *[f"{name}_kwh_zi" for name in DAILY], "cost_lei", "cost_adjusted_lei", "cost_luna_lei",
 ]
 
 
@@ -95,7 +97,8 @@ def house_rows(metrics: dict, community: CommunityParams, days: float) -> list[d
             "house": house.id, "eticheta": house_label(house), "module": modules_of(house),
             "baterie_kwh": 0.0 if house.battery is None else house.battery.capacity_kwh, "days": days,
             **{f"{name}_kwh_zi": value / days for name, value in daily.items()},
-            "cost_lei": m["cost_lei"], "cost_luna_lei": monthly(m["cost_lei"], days),
+            "cost_lei": m["cost_lei"], "cost_adjusted_lei": m["cost_adjusted_lei"],
+            "cost_luna_lei": monthly(m["cost_adjusted_lei"], days),
         })
     return rows
 
@@ -114,7 +117,7 @@ def run_one(task: tuple[str, int, str, Settings]) -> list[dict]:
 
 def _describe(rows: list[dict]) -> str:
     r = rows[0]
-    total = sum(row["cost_lei"] for row in rows)
+    total = sum(row["cost_adjusted_lei"] for row in rows)
     return f"{r['season']:<10} seed {r['seed']:<3} {r['controller']:<15} cost comunitate {total:8.1f} lei"
 
 
@@ -129,7 +132,7 @@ def aggregate(rows: list[dict]) -> list[dict]:
     groups: dict[tuple, list[dict]] = {}
     for row in rows:
         groups.setdefault((row["season"], row["controller"], row["house"]), []).append(row)
-    numeric = [key for key in KEYS if key.endswith("_kwh_zi") or key in ("cost_lei", "cost_luna_lei")]
+    numeric = [key for key in KEYS if key.endswith("_kwh_zi") or key in COST_KEYS]
     out = []
     for (season, controller, house), group in groups.items():
         first = group[0]
@@ -139,7 +142,7 @@ def aggregate(rows: list[dict]) -> list[dict]:
             **{key: float(np.mean([r[key] for r in group])) for key in numeric},
         }
         if same_as_pv(row):
-            row.update(cost_lei=None, cost_luna_lei=None)
+            row.update(dict.fromkeys(COST_KEYS))
         out.append(row)
     return sorted(out, key=lambda r: (season_index(r["season"]), CONTROLLERS.index(r["controller"]), r["house"]))
 

@@ -70,7 +70,7 @@ def collect(real_dir: Path) -> list[dict]:
             row = {"season": season, "an": year, "zile": n_days, **week_prices(season, year, n_days)}
             for name in COMPARED:
                 row[f"cost_luna_casa_{name}_lei"] = float(np.mean([r["cost_luna_lei"] for r in houses[name]]))
-                row[f"cost_comunitate_{name}_lei"] = summary[(season, name)]["cost_lei_mean"]
+                row[f"cost_comunitate_{name}_lei"] = summary[(season, name)]["cost_adjusted_lei_mean"]
                 row[f"import_{name}_kwh"] = summary[(season, name)]["import_kwh_mean"]
             row["economie_mpc_lei"] = row["cost_luna_casa_fara_baterie_lei"] - row["cost_luna_casa_mpc_lei"]
             rows.append(row)

@@ -15,12 +15,13 @@ def write_year(folder, seasons, factor=1.0):
     """summary.csv and case.csv of a 2-house community, the way evaluation and houses_report write them."""
     folder.mkdir(parents=True)
     rows = [{"season": season, "seed": 0, "controller": name, **dict.fromkeys(evaluation.METRICS, 0.0),
-             "cost_lei": 2 * factor * COSTS.get(name, 50.0), "import_kwh": 100.0}
+             "cost_adjusted_lei": 2 * factor * COSTS.get(name, 50.0), "import_kwh": 100.0}
             for season in seasons for name in evaluation.CONTROLLERS]
     evaluation.write_summary_csv(evaluation.summarize(rows, n_seeds=1), folder / "summary.csv")
     case = [{"season": season, "controller": name, "house": house, "eticheta": f"Casa {house}", "module": 1,
              "baterie_kwh": 16.0, "n": 1, "days": 7.0, **{f"{key}_kwh_zi": 1.0 for key in hr.DAILY},
-             "cost_lei": factor * COSTS.get(name, 50.0), "cost_luna_lei": hr.monthly(factor * COSTS.get(name, 50.0), 7)}
+             "cost_lei": 0.0, "cost_adjusted_lei": factor * COSTS.get(name, 50.0),
+             "cost_luna_lei": hr.monthly(factor * COSTS.get(name, 50.0), 7)}
             for season in seasons for name in hr.CONTROLLERS for house in (1, 2)]
     hr.write_csv(case, hr.KEYS, folder / "case.csv")
 
