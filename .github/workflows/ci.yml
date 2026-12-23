@@ -30,9 +30,6 @@ jobs:
       backend: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.backend == 'true' }}
       mobile: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.mobile == 'true' }}
       admin: ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.admin == 'true' }}
-      web: >-
-        ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.mobile == 'true'
-        || steps.filter.outputs.admin == 'true' || steps.filter.outputs.stack == 'true' }}
       code: >-
         ${{ steps.all.outputs.run == 'true' || steps.filter.outputs.backend == 'true'
         || steps.filter.outputs.mobile == 'true' || steps.filter.outputs.admin == 'true'
@@ -172,8 +169,8 @@ jobs:
         run: docker compose -p vpp-ci -f docker-compose.yml -f .github/docker-compose.ci.yml build
 
   # in paralel cu testele, doar cu eticheta commit-ului; eticheta canalului o muta deploy-ul dupa ce merge.
-  # O imagine se construieste doar daca s-a schimbat zona ei, altfel se eticheteaza cea din canal, adica
-  # ultima care a mers (cateva secunde in loc de ~4 minute pentru web)
+  # Ambele imagini se construiesc la fiecare push: imaginea din canal poate fi mai veche decat codul (deploy
+  # picat sau sarit), iar ce nu s-a schimbat vine din cache
   publish:
     needs: changes
     if: >-
@@ -198,7 +195,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push api
-        if: needs.changes.outputs.backend == 'true'
         uses: docker/build-push-action@v6
         with:
           context: backend
@@ -208,12 +204,7 @@ jobs:
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max,ignore-error=true
 
-      - name: Tag api
-        if: needs.changes.outputs.backend != 'true'
-        run: docker buildx imagetools create -t "$IMAGE-api:$GITHUB_SHA" "$IMAGE-api:$CHANNEL"
-
       - name: Push web
-        if: needs.changes.outputs.web == 'true'
         uses: docker/build-push-action@v6
         with:
           context: web
@@ -226,10 +217,6 @@ jobs:
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,scope=web,mode=max,ignore-error=true
-
-      - name: Tag web
-        if: needs.changes.outputs.web != 'true'
-        run: docker buildx imagetools create -t "$IMAGE-web:$GITHUB_SHA" "$IMAGE-web:$CHANNEL"
 
   deploy:
     needs: [publish, backend, flutter, admin]

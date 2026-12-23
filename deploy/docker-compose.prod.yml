@@ -33,7 +33,7 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?lipseste din .env}
       JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-24}
       CORS_ORIGINS: https://${DOMAIN:?lipseste din .env}
-      SIM_CONTROLLER: ${SIM_CONTROLLER:-reguli}
+      SIM_CONTROLLER: ${SIM_CONTROLLER:-mpc}
       SIM_TICK_SECONDS: ${SIM_TICK_SECONDS:-2}
       SIM_STEP_MINUTES: ${SIM_STEP_MINUTES:-5}
       SIM_SEED: ${SIM_SEED:-42}

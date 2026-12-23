@@ -23,7 +23,17 @@
 		-Server
 	}
 
-	log
+	# token-ul WebSocket-ului de admin sta in adresa si nu trebuie sa ajunga in jurnal
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace token REDACTED
+				}
+			}
+		}
+	}
 }
 
 {$DOMAIN} {
