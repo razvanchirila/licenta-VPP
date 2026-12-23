@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +10,12 @@ from app.db.repositories import HouseRepository, UserRepository
 from app.services.auth import decode_token
 
 bearer = HTTPBearer(auto_error=False)
+
+
+def client_address(request: Request) -> str:
+    """Behind Caddy the first X-Forwarded-For entry is the client: Caddy drops whatever the client sent there."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return forwarded or (request.client.host if request.client else "")
 
 
 async def _user_from_token(token: str | None, session: AsyncSession) -> UserModel | None:

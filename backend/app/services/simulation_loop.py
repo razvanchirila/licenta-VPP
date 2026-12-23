@@ -15,9 +15,10 @@ import logging
 from collections import deque
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
+from itertools import groupby
 
 import numpy as np
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_session_context
@@ -35,6 +36,7 @@ from app.db.models import (
 )
 from app.db.repositories import HouseRepository
 from app.services.device_load import DeviceProfiles, house_load
+from app.services.retention import clear_history, prune_history
 from app.services.settlement import SettlementService, Trade
 from app.settings import settings
 from vpp_core import data_sources as ds
@@ -133,7 +135,7 @@ class StepInputs:
 def make_controller(name: str, history_source=None):
     if name == "mpc":
         return RealisticMPCController(name="mpc", history_source=history_source)
-    return RuleBasedController(apply_alpha=True, name="reguli")
+    return RuleBasedController(apply_alpha=False, name="reguli")   # only the batteries are controlled
 
 
 class Observations:
@@ -291,7 +293,9 @@ class SimulationLoop:
             if state is not None:
                 self._restore_state(state)
             await self._restore_observations(session)
-            self._sync(await HouseRepository(session).get_all_with_relations())
+            houses = await HouseRepository(session).get_all_with_relations()
+            self._sync(houses)
+            await self._restore_today(session, houses)
         self.loaded = True
         logger.info("Simulation loaded: %d houses, controller %s, sim time %s",
                     len(self.house_ids), self.config.controller, self.sim_datetime.isoformat())
@@ -300,7 +304,12 @@ class SimulationLoop:
         self.total_steps = state.total_steps
         if state.config_json:
             try:
-                cfg = SimConfig.from_dict(json.loads(state.config_json))
+                saved = json.loads(state.config_json)
+                # a default changed in .env since the last run (SIM_CONTROLLER, SIM_TICK_SECONDS, SIM_SEED)
+                # wins over the saved value; everything else set from the panel stays
+                defaults = SimConfig.from_settings().to_dict()
+                old_defaults = saved.pop("defaults", defaults)
+                cfg = SimConfig.from_dict(saved | {k: v for k, v in defaults.items() if old_defaults.get(k) != v})
                 cfg.check()
                 self.config = cfg
             except (ValueError, TypeError) as e:
@@ -315,7 +324,8 @@ class SimulationLoop:
         self.observations.clear()
         first = self._clock_at(self.day - timedelta(days=self.observations.keep_days), 0)
         rows = (await session.execute(
-            select(HouseStepModel).where(HouseStepModel.sim_timestamp >= first,
+            select(HouseStepModel).where(HouseStepModel.house_id.in_(select(HouseModel.id)),
+                                         HouseStepModel.sim_timestamp >= first,
                                          HouseStepModel.sim_timestamp < self.sim_datetime)
             .order_by(HouseStepModel.sim_timestamp)
         )).scalars()
@@ -325,6 +335,30 @@ class SimulationLoop:
             if t < self.steps_per_day:
                 self.observations.record(ts.date(), t, [row.house_id], [row.pv_kw], [row.load_kw],
                                          (row.price_import, row.price_export, row.price_p2p))
+
+    async def _restore_today(self, session: AsyncSession, houses: list[HouseModel]) -> None:
+        """The steps of the current day from house_steps, so the operator's charts survive a restart (without
+        their trades and indoor temperatures, which are not stored per step)."""
+        rows = (await session.execute(
+            select(HouseStepModel).where(HouseStepModel.house_id.in_(self.house_ids),
+                                         HouseStepModel.sim_timestamp >= self._clock_at(self.day, 0),
+                                         HouseStepModel.sim_timestamp < self.sim_datetime)
+            .order_by(HouseStepModel.sim_timestamp, HouseStepModel.house_id)
+        )).scalars().all()
+        self.history.clear()
+        by_time = {ts: list(group) for ts, group in groupby(rows, key=lambda r: r.sim_timestamp)}
+        for back, (ts, steps) in zip(range(len(by_time) - 1, -1, -1), by_time.items(), strict=True):
+            if len(steps) != len(houses):
+                continue
+            flows = {name: np.array([getattr(r, f"{name}_kw") for r in steps]) for name in FLOWS}
+            first = steps[0]
+            self.history.append(self._result(
+                houses, StepInputs(t=0, pv_kw=np.array([r.pv_kw for r in steps]),
+                                   load_kw=np.array([r.load_kw for r in steps]), price_import=first.price_import,
+                                   price_export=first.price_export, price_p2p=first.price_p2p),
+                Dispatch(**flows), [], step=self.total_steps - back, at=ts, controller=first.controller,
+                soc_kwh=[r.soc_kwh for r in steps], temp_in={}))
+        self.last_result = self.history[-1] if self.history else None
 
     def _history(self, t: int) -> History:
         return self.observations.history(self.day, t, self.house_ids, self.scenario)
@@ -471,7 +505,10 @@ class SimulationLoop:
             # no await between the commit and the end of the step: memory moves on only together with the DB
             self.observations.record(self.day, inputs.t, self.house_ids, inputs.pv_kw, inputs.load_kw,
                                      (inputs.price_import, inputs.price_export, inputs.price_p2p))
-            result = self._result(houses, inputs, dispatch, settled)
+            result = self._result(houses, inputs, dispatch, settled, step=self.total_steps + 1, at=self.sim_datetime,
+                                  controller=self.config.controller,
+                                  soc_kwh=[b.soc_kwh if b else 0.0 for b in self.batteries],
+                                  temp_in={k: v[inputs.t] for k, v in self.temp_in.items()})
             day = self.day
             self._advance_clock(result)
             if self.day != day:
@@ -541,8 +578,14 @@ class SimulationLoop:
                     dev.accumulated_energy_kwh = round(dev.accumulated_energy_kwh + energy, 6)
                     session.add(EnergyLogModel(device_id=dev.id, timestamp=sim_ts, energy_kwh=energy,
                                                event_type="step"))
-        settled = await SettlementService(session).settle_trades(trades, sim_ts)
+        settlement = SettlementService(session)
+        settled = await settlement.settle_trades(trades, sim_ts)
         next_day, next_t = self._next_clock()
+        if next_day.month != self.day.month:
+            await settlement.monthly_top_up(self.house_ids, settings.initial_wallet_lei,
+                                            self._clock_at(next_day, next_t))
+        if next_day != self.day:
+            await prune_history(session, next_day)
         await self._save_state(session, total_steps=self.total_steps + 1, sim_datetime=self._clock_at(next_day, next_t))
         return settled
 
@@ -551,16 +594,17 @@ class SimulationLoop:
         if state is None:
             state = SimulationStateModel(id=1, total_steps=self.total_steps, sim_datetime=self.sim_datetime)
             session.add(state)
-        state.config_json = json.dumps(self.config.to_dict())
+        state.config_json = json.dumps({**self.config.to_dict(), "defaults": SimConfig.from_settings().to_dict()})
         for name, value in fields.items():
             setattr(state, name, value)
         await session.flush()
 
     def _result(self, houses: list[HouseModel], inputs: StepInputs, d: Dispatch,
-                settled: list[TradeTransactionModel]) -> dict:
+                settled: list[TradeTransactionModel], *, step: int, at: datetime, controller: str,
+                soc_kwh: list[float], temp_in: dict[int, float]) -> dict:
         rows = []
         for i, h in enumerate(houses):
-            soc = self.batteries[i].soc_kwh if self.batteries[i] else 0.0
+            soc = soc_kwh[i]
             cap = h.battery.capacity_kwh if h.battery else 0.0
             rows.append({
                 "id": h.id, "name": h.name, "mode": h.mode, "p2p_enabled": self.community.houses[i].p2p_enabled,
@@ -571,15 +615,15 @@ class SimulationLoop:
                 "exp_kw": round(float(d.exp[i]), 3), "p2p_in_kw": round(float(d.p2p_in[i]), 3),
                 "p2p_out_kw": round(float(d.p2p_out[i]), 3), "soc_kwh": round(soc, 3),
                 "soc_percent": round(100 * soc / cap, 1) if cap else None,
-                "temp_in_c": round(float(self.temp_in[h.id][inputs.t]), 1) if h.id in self.temp_in else None,
+                "temp_in_c": round(float(temp_in[h.id]), 1) if h.id in temp_in else None,
             })
-        socs = [b.soc_kwh for b in self.batteries if b]
+        socs = [soc for soc, hp in zip(soc_kwh, self.community.houses, strict=True) if hp.battery]
         caps = [hp.battery.capacity_kwh for hp in self.community.houses if hp.battery]
         return {
-            "step": self.total_steps + 1,
-            "sim_datetime": self.sim_datetime.isoformat(),
+            "step": step,
+            "sim_datetime": at.isoformat(),
             "dt_h": self.dt_h,
-            "controller": self.config.controller,
+            "controller": controller,
             "data_source": self.data_source,
             "price": {"import": round(inputs.price_import, 4), "export": round(inputs.price_export, 4),
                       "p2p": round(inputs.price_p2p, 4)},
@@ -639,8 +683,7 @@ class SimulationLoop:
         async with self.lock:
             start_ts = datetime.combine(settings.sim_start_date, datetime.min.time())
             async with get_session_context() as session:
-                for model in (HouseStepModel, EnergyLogModel, TradeTransactionModel, WalletTransactionModel):
-                    await session.execute(delete(model))
+                await clear_history(session)
                 await session.execute(update(DeviceModel).values(accumulated_energy_kwh=0.0, current_power_kw=0.0,
                                                                  last_state_change_ts=None))
                 await session.execute(update(VPPReserveModel).values(reserved_kwh=0.0))

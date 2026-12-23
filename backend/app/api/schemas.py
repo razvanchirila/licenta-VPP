@@ -80,6 +80,10 @@ class TransferToVPPRequest(BaseModel):
     energy_kwh: float = Field(gt=0, le=1000, allow_inf_nan=False)
 
 
+class TopUpRequest(BaseModel):
+    amount_lei: float = Field(ge=1, le=1000, allow_inf_nan=False)
+
+
 class ManualTradeRequest(BaseModel):
     seller_house_id: int = Field(ge=1)
     buyer_house_id: int = Field(ge=1)

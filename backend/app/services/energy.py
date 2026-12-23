@@ -1,6 +1,11 @@
 """
 Per-house energy figures for /api/me/energy/*, aggregated in SQL over house_steps. Quantities are
 kWh (power x dt_h) or lei; "reference cost" is the same load with no PV, battery or P2P.
+
+Where the energy of a step came from: the PV feeds the load first, then the battery, the neighbours and the grid;
+what the load still needs comes from the battery, then the neighbours, then the grid. The rest of the charge is
+taken from the grid. The split is made per step: on hourly sums a battery charged at noon would look like it was
+discharged at the same time.
 """
 from __future__ import annotations
 
@@ -15,6 +20,16 @@ FLOWS = ("pv", "load", "device", "shed", "curtail", "ch", "dis", "imp", "exp", "
 MONTHS_RO = ["Ian", "Feb", "Mar", "Apr", "Mai", "Iun", "Iul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 PEAK_HOURS = range(17, 22)
 
+_LOAD = S.load_kw - S.shed_kw
+_PV = S.pv_kw - S.curtail_kw
+_SOLAR_TO_LOAD = func.least(_PV, _LOAD)
+_SOLAR_TO_BATTERY = func.least(_PV - _SOLAR_TO_LOAD, S.ch_kw)
+_SOLAR_TO_P2P = func.least(_PV - _SOLAR_TO_LOAD - _SOLAR_TO_BATTERY, S.p2p_out_kw)
+_SOLAR_TO_GRID = func.least(_PV - _SOLAR_TO_LOAD - _SOLAR_TO_BATTERY - _SOLAR_TO_P2P, S.exp_kw)
+_BATTERY_TO_LOAD = func.least(S.dis_kw, _LOAD - _SOLAR_TO_LOAD)
+_P2P_TO_LOAD = func.least(S.p2p_in_kw, _LOAD - _SOLAR_TO_LOAD - _BATTERY_TO_LOAD)
+_GRID_TO_LOAD = func.least(S.imp_kw, _LOAD - _SOLAR_TO_LOAD - _BATTERY_TO_LOAD - _P2P_TO_LOAD)
+
 
 def _kwh(col):
     return func.coalesce(func.sum(col * S.dt_h), 0.0)
@@ -27,7 +42,8 @@ def _totals_columns() -> list:
         _kwh(S.exp_kw * S.price_export).label("export_income_lei"),
         _kwh(S.p2p_in_kw * S.price_p2p).label("p2p_cost_lei"),
         _kwh(S.p2p_out_kw * S.price_p2p).label("p2p_income_lei"),
-        _kwh(S.load_kw * S.price_import).label("reference_cost_lei"),
+        _kwh(_LOAD * S.price_import).label("reference_cost_lei"),
+        _kwh(_SOLAR_TO_LOAD).label("from_solar_kwh"),
         func.count(S.id).label("steps"),
     ]
     return cols
@@ -43,7 +59,6 @@ def summarize(row) -> dict:
             + float(row.p2p_cost_lei) - float(row.p2p_income_lei))
     reference = float(row.reference_cost_lei)
     served = d["load"] - d["shed"]
-    direct_pv = max(0.0, served - d["imp"] - d["dis"] - d["p2p_in"])
     return {
         "steps": int(row.steps),
         "consumed_kwh": round(served, 3),
@@ -58,7 +73,7 @@ def summarize(row) -> dict:
         "to_battery_kwh": d["ch"],
         "from_neighbours_kwh": d["p2p_in"],
         "to_neighbours_kwh": d["p2p_out"],
-        "from_solar_kwh": round(direct_pv, 3),
+        "from_solar_kwh": round(float(row.from_solar_kwh), 3),
         "cost_lei": round(cost, 2),
         "reference_cost_lei": round(reference, 2),
         "savings_lei": round(reference - cost, 2),
@@ -121,8 +136,14 @@ def chart_range(period: str, ref: date, steps_per_day: int) -> tuple[date, date,
 async def step_points(session: AsyncSession, house_id: int, start: datetime, end: datetime,
                       bucket_steps: int = 1) -> list[dict]:
     """Flows in kW, each point the average of `bucket_steps` consecutive steps."""
-    cols = (S.sim_timestamp, S.pv_kw, S.load_kw, S.shed_kw, S.ch_kw, S.dis_kw, S.imp_kw, S.exp_kw,
-            S.p2p_in_kw, S.p2p_out_kw, S.soc_kwh, S.price_import)
+    cols = (S.sim_timestamp, _PV.label("solar"), _LOAD.label("consumption"), S.shed_kw, S.ch_kw, S.dis_kw,
+            S.imp_kw, S.exp_kw, S.p2p_in_kw, S.p2p_out_kw, S.soc_kwh, S.price_import,
+            _SOLAR_TO_LOAD.label("solar_to_load"), _SOLAR_TO_BATTERY.label("solar_to_battery"),
+            _SOLAR_TO_P2P.label("solar_to_neighbours"), _SOLAR_TO_GRID.label("solar_to_grid"),
+            _BATTERY_TO_LOAD.label("battery_to_load"), _P2P_TO_LOAD.label("neighbours_to_load"),
+            _GRID_TO_LOAD.label("grid_to_load"))
+    splits = ("solar_to_load", "solar_to_battery", "solar_to_neighbours", "solar_to_grid",
+              "battery_to_load", "neighbours_to_load", "grid_to_load")
     rows = (await session.execute(
         select(*cols).where(*_in_range(house_id, start, end)).order_by(S.sim_timestamp)
     )).all()
@@ -136,31 +157,34 @@ async def step_points(session: AsyncSession, house_id: int, start: datetime, end
 
         points.append({
             "timestamp": chunk[0].sim_timestamp.isoformat(),
-            "solar": avg("pv_kw"), "consumption": avg("load_kw"), "shed": avg("shed_kw"),
+            "solar": avg("solar"), "consumption": avg("consumption"), "shed": avg("shed_kw"),
             "battery": round(avg("ch_kw") - avg("dis_kw"), 3),      # > 0 charging
             "grid": round(avg("imp_kw") - avg("exp_kw"), 3),        # > 0 importing
             "p2p": round(avg("p2p_in_kw") - avg("p2p_out_kw"), 3),  # > 0 buying
-            "solar_to_battery": avg("ch_kw"), "battery_to_load": avg("dis_kw"),
-            "grid_to_load": avg("imp_kw"), "solar_to_grid": avg("exp_kw"),
+            **{name: avg(name) for name in splits},
             "soc_kwh": round(chunk[-1].soc_kwh, 3), "price_import": round(chunk[0].price_import, 4),
         })
     return points
 
 
 async def hourly_sources(session: AsyncSession, house_id: int, start: datetime, end: datetime) -> list[dict]:
-    """Served load per hour by source, kWh; solar is the remainder."""
+    """Served load per hour by source, kWh."""
     day, hour = cast(S.sim_timestamp, Date), extract("hour", S.sim_timestamp)
     rows = (await session.execute(
-        select(day.label("day"), hour.label("hour"), _kwh(S.load_kw - S.shed_kw).label("served"),
-               _kwh(S.imp_kw).label("grid"), _kwh(S.dis_kw).label("battery"), _kwh(S.p2p_in_kw).label("p2p"))
+        select(day.label("day"), hour.label("hour"), _kwh(_LOAD).label("served"),
+               _kwh(_SOLAR_TO_LOAD).label("solar"), _kwh(_BATTERY_TO_LOAD).label("battery"),
+               _kwh(_GRID_TO_LOAD).label("grid"), _kwh(_P2P_TO_LOAD).label("p2p"))
         .where(*_in_range(house_id, start, end)).group_by(day, hour).order_by(day, hour)
     )).all()
-    out = []
-    for r in rows:
-        served, grid, batt, p2p = float(r.served), float(r.grid), float(r.battery), float(r.p2p)
-        out.append({"hour": int(r.hour), "served": served, "grid": grid, "battery": batt, "p2p": p2p,
-                    "solar": max(0.0, served - grid - batt - p2p)})
-    return out
+    return [{"hour": int(r.hour), "served": float(r.served), "solar": float(r.solar), "battery": float(r.battery),
+             "grid": float(r.grid), "p2p": float(r.p2p)} for r in rows]
+
+
+async def average_import_price(session: AsyncSession, house_id: int, start: datetime, end: datetime) -> float:
+    """lei/kWh paid if the whole load came from the grid; 0 without load."""
+    cost, load = (await session.execute(
+        select(_kwh(_LOAD * S.price_import), _kwh(_LOAD)).where(*_in_range(house_id, start, end)))).one()
+    return float(cost) / float(load) if load else 0.0
 
 
 async def impact(session: AsyncSession, house_id: int, day: date) -> dict:

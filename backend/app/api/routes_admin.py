@@ -39,17 +39,22 @@ async def update_house_spec(house_id: int, body: HouseSpecRequest, _: UserModel 
     spec = HouseSpec(house_id, body.description.strip(), body.people, body.home_daytime, body.heating.lower(),
                      body.insulation.lower(), tuple(dict.fromkeys(name.lower() for name in body.devices)))
     catalog = load_catalog()
-    try:
-        await neighbourhood.apply_spec(session, house, spec, catalog)
-    except ValueError as error:
-        raise HTTPException(400, str(error)) from None
+    # not in the middle of a step: it would log energy for devices deleted here
+    async with sim.lock:
+        try:
+            await neighbourhood.apply_spec(session, house, spec, catalog)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        await session.commit()
     await session.refresh(house, ["devices"])
     return neighbourhood.spec_dict(neighbourhood.spec_of(house, catalog))
 
 
 @router.post("/neighbourhood/reset")
 async def reset_neighbourhood(_: UserModel = Depends(require_admin), session: AsyncSession = Depends(get_session)):
-    await neighbourhood.reset_all(session, await HouseRepository(session).get_all_with_relations())
+    async with sim.lock:
+        await neighbourhood.reset_all(session, await HouseRepository(session).get_all_with_relations())
+        await session.commit()
     return {"message": "Cartierul a revenit la case.csv"}
 
 
@@ -82,8 +87,10 @@ async def get_user(user_id: str, _: UserModel = Depends(require_admin), session:
 
 
 @router.put("/users/{user_id}")
-async def update_user(user_id: str, body: UpdateUserRequest, _: UserModel = Depends(require_admin),
+async def update_user(user_id: str, body: UpdateUserRequest, admin: UserModel = Depends(require_admin),
                       session: AsyncSession = Depends(get_session)):
+    if user_id == admin.id and body.is_admin is False:
+        raise HTTPException(400, "Nu iti poti retrage propriul rol de administrator")
     user = await _user_or_404(session, user_id)
     await users.update_user(session, user, body.password, body.house_id, body.is_admin)
     return user_dict(await _user_or_404(session, user_id))
@@ -128,6 +135,11 @@ async def live_updates(websocket: WebSocket, user: UserModel | None = Depends(ge
         while True:
             text = await websocket.receive_text()
             if text == "ping":
+                # the role is checked again, so a demoted or deleted admin does not keep the stream
+                user = await get_ws_user(websocket.query_params.get("token"))
+                if user is None or not user.is_admin:
+                    await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Acces retras")
+                    break
                 await websocket.send_text("pong")
             elif text == "status":
                 await websocket.send_json({"type": "status", "status": sim.status()})

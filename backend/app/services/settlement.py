@@ -73,14 +73,17 @@ class SettlementService:
 
     def _move(self, wallet: WalletModel, amount: float, tx_type: str, description: str,
               sim_ts: datetime, reference_id: int | None = None) -> None:
-        """amount > 0 credits, amount < 0 debits; records the movement and the balance after it."""
+        """amount > 0 credits, amount < 0 debits; records the movement and the balance after it. A top-up is the
+        owner's own money, so it does not count as earned."""
         amount = round(amount, ROUND)
         new_balance = round(wallet.balance_lei + amount, ROUND)
         if new_balance < -EPS:
             raise InsufficientFunds(
                 f"portofel {wallet.house_id}: sold {wallet.balance_lei:.2f} lei, necesar {-amount:.2f} lei")
         wallet.balance_lei = max(new_balance, 0.0)
-        if amount >= 0:
+        if tx_type == "topup":
+            pass
+        elif amount >= 0:
             wallet.total_earned_lei = round(wallet.total_earned_lei + amount, ROUND)
         else:
             wallet.total_spent_lei = round(wallet.total_spent_lei - amount, ROUND)
@@ -124,6 +127,25 @@ class SettlementService:
         """Settled in order: earlier trades reduce the funds left for later ones."""
         await self._lock({t.seller_house_id for t in trades} | {t.buyer_house_id for t in trades})
         return [await self.settle_trade(t, sim_ts) for t in trades]
+
+    async def top_up(self, house_id: int, amount_lei: float, sim_ts: datetime,
+                     description: str = "Alimentare portofel") -> WalletModel:
+        if amount_lei <= 0:
+            raise SettlementError("suma trebuie sa fie > 0")
+        await self._lock({house_id})
+        wallet = self._wallet(house_id)
+        self._move(wallet, amount_lei, "topup", description, sim_ts)
+        await self.session.flush()
+        return wallet
+
+    async def monthly_top_up(self, house_ids: list[int], target_lei: float, sim_ts: datetime) -> None:
+        """Brings the wallets below target_lei back to it. Without it the houses that mostly buy from their
+        neighbours run out of money and stop trading for good."""
+        await self._lock(set(house_ids))
+        for house_id in house_ids:
+            missing = target_lei - self._wallet(house_id).balance_lei
+            if missing > 0:
+                await self.top_up(house_id, missing, sim_ts, "Alimentare lunara")
 
     async def pay_reserve_contribution(self, house_id: int, energy_kwh: float,
                                        sim_ts: datetime) -> tuple[float, WalletModel]:

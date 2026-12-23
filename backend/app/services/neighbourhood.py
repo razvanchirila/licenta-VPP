@@ -1,7 +1,8 @@
 """
 The neighbourhood as the app sees it: each house's people, daytime presence, heating, insulation and optional
 devices, kept on the house rows. Editing a house recomposes its seeded devices from the catalog, the way
-load_model composes a row of case.csv; devices added by hand stay. backend/data/case.csv stays the reference:
+load_model composes a row of case.csv: devices that stay are updated in place, with their consumption history;
+devices added by hand are not touched. backend/data/case.csv stays the reference:
 reset_all puts it back and export writes the current state in its format.
 """
 from __future__ import annotations
@@ -23,6 +24,7 @@ from vpp_core.load_model import (
     compose_spec,
     house_spec,
     load_catalog,
+    programs_to_json,
     specs_to_csv,
 )
 
@@ -48,13 +50,20 @@ def spec_dict(spec: HouseSpec) -> dict:
 async def apply_spec(session: AsyncSession, house: HouseModel, spec: HouseSpec, catalog: Catalog) -> None:
     """Raises ValueError when the spec does not fit the catalog; the house needs its devices loaded."""
     check_spec(spec, catalog.names("ales"), catalog.names("incalzire"))
-    for device in [d for d in house.devices if d.mode]:
-        house.devices.remove(device)
-        await session.delete(device)
     house.description, house.people, house.home_daytime = spec.descriere, spec.persoane, spec.acasa_ziua
     house.heating, house.insulation = spec.incalzire, spec.izolatie
+    seeded = {d.name: d for d in house.devices if d.mode}
     for app in compose_spec(house.id, spec, catalog).appliances:
-        session.add(device_from_appliance(house, app))
+        device = seeded.pop(app.dispozitiv, None)
+        if device is None:
+            session.add(device_from_appliance(house, app))
+            continue
+        device.power_w, device.critical = app.putere_w, not app.flexibil
+        device.mode, device.program = app.tip, programs_to_json(app.programe)
+        device.status_on = device.status_on or device.critical
+    for device in seeded.values():
+        house.devices.remove(device)
+        await session.delete(device)
     await session.flush()
 
 

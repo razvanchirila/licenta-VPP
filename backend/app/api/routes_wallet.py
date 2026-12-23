@@ -2,12 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_admin, require_house_access
-from app.api.schemas import TransferToVPPRequest
+from app.api.schemas import TopUpRequest, TransferToVPPRequest
 from app.db.database import get_session
 from app.db.models import UserModel
 from app.services import wallet as wallets
 from app.services.serializers import reserve_dict, wallet_dict
-from app.services.settlement import SettlementError
+from app.services.settlement import SettlementError, SettlementService
 from app.services.simulation_loop import sim
 
 router = APIRouter(prefix="/wallet", tags=["wallet"])
@@ -38,6 +38,14 @@ async def transactions(house_id: int, limit: int = Query(50, ge=1, le=500),
     items = await wallets.list_transactions(session, wallet, limit, transaction_type)
     return {"house_id": house_id, "current_balance_lei": round(wallet.balance_lei, 2), "count": len(items),
             "transactions": items}
+
+
+@router.post("/{house_id}/top-up")
+async def top_up(house_id: int, body: TopUpRequest, _: UserModel = Depends(require_house_access),
+                 session: AsyncSession = Depends(get_session)):
+    await wallets.get_wallet(session, house_id)
+    wallet = await SettlementService(session).top_up(house_id, body.amount_lei, sim.sim_datetime)
+    return wallet_dict(wallet)
 
 
 @router.post("/{house_id}/transfer-to-vpp")
