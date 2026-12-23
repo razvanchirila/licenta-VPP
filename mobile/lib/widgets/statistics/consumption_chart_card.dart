@@ -73,6 +73,18 @@ class ConsumptionChartCard extends StatelessWidget {
       ),
       borderData: FlBorderData(show: false),
       minY: 0,
+      lineTouchData: LineTouchData(
+        touchTooltipData: LineTouchTooltipData(
+          getTooltipColor: (_) => AppColors.tooltip,
+          getTooltipItems: (spots) => [
+            for (final spot in spots)
+              LineTooltipItem(
+                '${_axisDate(points[spot.x.toInt()].timestamp)}\n${spot.y.toStringAsFixed(2)} kWh',
+                const TextStyle(fontSize: 12, color: Colors.white),
+              ),
+          ],
+        ),
+      ),
       lineBarsData: [
         LineChartBarData(
           spots: [for (var i = 0; i < points.length; i++) FlSpot(i.toDouble(), points[i].valueKwh)],

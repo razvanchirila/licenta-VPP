@@ -365,6 +365,8 @@ def realise(plan: Dispatch, community: CommunityParams, pv: np.ndarray, load: np
     if excess > 0:
         if ch.sum() > 0:
             ch = ch * (1 - min(1.0, excess / ch.sum()))
+            # what the battery no longer absorbs may not fit through the inverter
+            curtail = curtail + np.clip(np.minimum(pv - curtail + dis - ch - inverter, pv - curtail), 0, None)
         excess = exchange(ch, dis, curtail)[0].sum() - grid.import_max_kw
         room = np.clip(np.minimum(max_dis - dis, inverter - ((pv - curtail) + dis - ch)), 0, None) * (ch <= 0)
         if excess > 0 and room.sum() > 0:

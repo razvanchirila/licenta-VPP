@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_interface/core/async_value.dart';
@@ -21,7 +23,10 @@ class DevicesScreen extends StatefulWidget {
 }
 
 class _DevicesScreenState extends State<DevicesScreen> with AsyncLoader<List<Device>, DevicesScreen> {
+  static const Duration _refreshInterval = Duration(seconds: 5);
+
   final Set<int> _busy = {};
+  Timer? _timer;
 
   List<Device> get _devices => state.data ?? const [];
 
@@ -29,6 +34,15 @@ class _DevicesScreenState extends State<DevicesScreen> with AsyncLoader<List<Dev
   void initState() {
     super.initState();
     _loadDevices();
+    _timer = Timer.periodic(_refreshInterval, (_) {
+      if (_busy.isEmpty) refreshQuietly(userApiService.getMyDevices);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadDevices() => load(userApiService.getMyDevices);

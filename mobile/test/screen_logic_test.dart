@@ -16,20 +16,20 @@ void main() {
     MonthlySaving month(String name, double savings, {bool current = false, bool hasData = true}) =>
         MonthlySaving.fromJson({'month': name, 'savings': savings, 'current': current, 'has_data': hasData});
 
-    test('compares the current month with the last month that has data', () {
+    test('compares the last two finished months that have data', () {
       final months = [
         month('Iun', 100),
         month('Iul', 80),
         month('Aug', 0, hasData: false),
         month('Sep', 120, current: true)
       ];
-      expect(savingsChangePercent(months), closeTo(50, 1e-9));
+      expect(savingsChangePercent(months), closeTo(-20, 1e-9));
     });
 
-    test('is null without a current month, a previous month or a usable base', () {
+    test('is null without two finished months or a usable base', () {
       expect(savingsChangePercent([month('Sep', 120, current: true)]), isNull);
-      expect(savingsChangePercent([month('Aug', 50)]), isNull);
-      expect(savingsChangePercent([month('Aug', 0.001), month('Sep', 5, current: true)]), isNull);
+      expect(savingsChangePercent([month('Aug', 50), month('Sep', 5, current: true)]), isNull);
+      expect(savingsChangePercent([month('Iul', 0.001), month('Aug', 5)]), isNull);
     });
   });
 
@@ -37,10 +37,10 @@ void main() {
     final now = DateTime(2026, 9, 11, 10);
 
     test('chart range per period', () {
-      expect(StatisticsRules.chartRange('day', now).$1, DateTime(2026, 9, 10, 10));
-      expect(StatisticsRules.chartRange('week', now).$1, DateTime(2026, 9, 4, 10));
-      expect(StatisticsRules.chartRange('month', now).$1, DateTime(2026, 8, 12, 10));
-      expect(StatisticsRules.chartRange('year', now).$1, DateTime(2025, 9, 1));
+      expect(StatisticsRules.chartRange('day', now).$1, DateTime(2026, 9, 11));
+      expect(StatisticsRules.chartRange('week', now).$1, DateTime(2026, 9, 7));
+      expect(StatisticsRules.chartRange('month', now).$1, DateTime(2026, 9, 1));
+      expect(StatisticsRules.chartRange('year', now).$1, DateTime(2026, 1, 1));
       expect(StatisticsRules.chartRange('year', now).$2, now);
     });
 

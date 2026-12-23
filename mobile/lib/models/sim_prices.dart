@@ -58,12 +58,16 @@ class SimPrices {
   final String date;
   final double dtHours;
   final int currentStep;
+
+  /// Year of the real market prices; null for the synthetic scenario.
+  final int? dataYear;
   final List<PricePoint> prices;
 
   const SimPrices({
     required this.date,
     required this.dtHours,
     required this.currentStep,
+    this.dataYear,
     required this.prices,
   });
 
@@ -71,6 +75,7 @@ class SimPrices {
         date: asString(j['date']),
         dtHours: asDouble(j['dt_hours'], 0.25),
         currentStep: asInt(j['current_step']),
+        dataYear: j['data_year'] == null ? null : asInt(j['data_year']),
         prices: asMapList(j['prices']).map(PricePoint.fromJson).whereType<PricePoint>().toList(),
       );
 
@@ -78,13 +83,18 @@ class SimPrices {
 
   PricePoint? get current => prices.isEmpty ? null : prices[currentStep.clamp(0, prices.length - 1)];
 
-  PricePoint? get previous => prices.isEmpty ? null : prices[(currentStep - 1).clamp(0, prices.length - 1)];
-
   double currentValue(PriceSeries s) => current?.value(s) ?? 0.0;
 
-  double change(PriceSeries s) => currentValue(s) - (previous?.value(s) ?? currentValue(s));
+  /// The last price of the day before the current one. Prices are hourly, so most steps repeat the one before.
+  double previousValue(PriceSeries s) {
+    final now = currentValue(s);
+    for (var i = currentStep.clamp(0, prices.length) - 1; i >= 0; i--) {
+      if (prices[i].value(s) != now) return prices[i].value(s);
+    }
+    return now;
+  }
 
-  bool isRising(PriceSeries s) => change(s) > 0;
+  double change(PriceSeries s) => currentValue(s) - previousValue(s);
 
   double min(PriceSeries s) => prices.isEmpty ? 0 : prices.map((p) => p.value(s)).reduce(math.min);
   double max(PriceSeries s) => prices.isEmpty ? 0 : prices.map((p) => p.value(s)).reduce(math.max);

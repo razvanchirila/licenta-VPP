@@ -58,10 +58,10 @@ class PriceStatsSection extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: StatCard(
                   label: 'Sursă date',
-                  value: 'Scenariu simulat (tip PZU)',
+                  value: prices.dataYear == null ? 'Scenariu sintetic' : 'Piața PZU ${prices.dataYear}',
                   icon: Icons.memory_rounded,
                   iconColor: AppColors.teal,
                 ),

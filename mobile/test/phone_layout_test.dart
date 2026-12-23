@@ -97,7 +97,7 @@ void main() {
         await pumpScreen(tester, const StatisticsScreen());
         final chart = requestLog.lastWhere((u) => u.path.endsWith('/stats/chart'));
         expect(chart.queryParameters['end_date'], simDate);
-        expect(chart.queryParameters['start_date'], '2026-06-15');
+        expect(chart.queryParameters['start_date'], '2026-07-01');
       });
     });
   });
@@ -107,7 +107,8 @@ void main() {
     await withFixtures(() async {
       await pumpScreen(tester, const SolarForecastScreen());
       final forecast = requestLog.singleWhere((u) => u.host == 'api.forecast.solar');
-      expect(forecast.path, contains('/${SiteLocation.latitude}/${SiteLocation.longitude}/'));
+      // 35 degrees tilt, azimuth 0 = south, 10 kWp
+      expect(forecast.path, endsWith('/${SiteLocation.latitude}/${SiteLocation.longitude}/35.0/0.0/10.0'));
     });
     expect(SolarForecastService.defaultLatitude, SiteLocation.latitude);
     expect(SiteLocation.query, '46.57,26.91');

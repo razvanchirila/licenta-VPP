@@ -182,7 +182,7 @@ class WalletTransactionModel(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     wallet_id = Column(Integer, ForeignKey("wallets.id", ondelete="CASCADE"), nullable=False, index=True)
-    transaction_type = Column(String(20), nullable=False)   # credit | debit | vpp_payment | initial
+    transaction_type = Column(String(20), nullable=False)   # credit | debit | vpp_payment | topup | initial
     amount_lei = Column(Float, nullable=False)
     description = Column(String(255), nullable=True)
     reference_id = Column(Integer, nullable=True)           # trade_transactions.id when applicable

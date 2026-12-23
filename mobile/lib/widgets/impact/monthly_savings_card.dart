@@ -7,13 +7,13 @@ import 'package:flutter_interface/models/energy.dart';
 import 'package:flutter_interface/widgets/common/surface_card.dart';
 import 'package:flutter_interface/widgets/impact/impact_palette.dart';
 
+/// The last two finished months; the current one is only partly simulated.
 double? savingsChangePercent(List<MonthlySaving> months) {
-  final current = months.where((m) => m.current).toList();
-  final previous = months.where((m) => !m.current && m.hasData).toList();
-  if (current.isEmpty || previous.isEmpty) return null;
-  final base = previous.last.savings;
+  final finished = months.where((m) => !m.current && m.hasData).toList();
+  if (finished.length < 2) return null;
+  final base = finished[finished.length - 2].savings;
   if (base.abs() <= 0.01) return null;
-  return (current.first.savings - base) / base.abs() * 100;
+  return (finished.last.savings - base) / base.abs() * 100;
 }
 
 class MonthlySavingsCard extends StatelessWidget {

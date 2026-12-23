@@ -114,6 +114,9 @@ class HouseStep {
         tempInC: asDoubleOrNull(j['temp_in_c']),
       );
 
+  /// What the house really used: the load minus the part left uncovered at the import limit.
+  double get servedKw => loadKw - shedKw;
+
   /// > 0 charging, < 0 discharging.
   double get batteryKw => chKw - disKw;
 

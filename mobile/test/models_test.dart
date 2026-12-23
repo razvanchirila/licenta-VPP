@@ -103,7 +103,9 @@ void main() {
             'battery': 2.0,
             'grid': -0.5,
             'p2p': -0.5,
+            'solar_to_load': 1.0,
             'solar_to_battery': 2.0,
+            'solar_to_neighbours': 0.5,
             'battery_to_load': 0.0,
             'grid_to_load': 0.0,
             'solar_to_grid': 0.5,
@@ -117,7 +119,7 @@ void main() {
       expect(chart.points.length, 1, reason: 'points without a valid timestamp are dropped');
       expect(chart.hoursPerPoint, 0.25);
       final p = chart.points.single;
-      expect(p.p2pSell, 0.5);
+      expect(p.solarToNeighbours, 0.5);
       expect(p.solarToLoad, closeTo(1.0, 1e-9));
     });
 
@@ -130,6 +132,22 @@ void main() {
   });
 
   group('SimPrices', () {
+    test('the change is against the last different price, not the previous step', () {
+      SimPrices at(int step) => SimPrices.fromJson({
+            'date': '2026-09-11',
+            'dt_hours': 0.5,
+            'current_step': step,
+            'prices': [
+              for (final (i, p) in [0.5, 0.5, 0.7, 0.7].indexed)
+                {'sim_timestamp': '2026-09-11T0${i ~/ 2}:${i.isEven ? '00' : '30'}:00', 'price_import': p},
+            ],
+          });
+
+      expect(at(1).change(PriceSeries.import), 0);
+      expect(at(2).change(PriceSeries.import), closeTo(0.2, 1e-9));
+      expect(at(3).change(PriceSeries.import), closeTo(0.2, 1e-9));
+    });
+
     test('current and previous step, change and stats', () {
       final prices = SimPrices.fromJson({
         'date': '2026-09-11',
@@ -143,7 +161,6 @@ void main() {
 
       expect(prices.currentValue(PriceSeries.import), 0.7);
       expect(prices.change(PriceSeries.import), closeTo(0.2, 1e-9));
-      expect(prices.isRising(PriceSeries.import), isTrue);
       expect(prices.max(PriceSeries.p2p), 0.49);
       expect(prices.avg(PriceSeries.export), closeTo(0.2, 1e-9));
     });

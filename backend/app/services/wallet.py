@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import VPPReserveModel, WalletModel, WalletTransactionModel
 from app.services.serializers import wallet_tx_dict
 
-TX_TYPES = ("credit", "debit", "vpp_payment", "initial")
+TX_TYPES = ("credit", "debit", "vpp_payment", "topup", "initial")
 
 
 async def find_wallet(session: AsyncSession, house_id: int | None) -> WalletModel | None:

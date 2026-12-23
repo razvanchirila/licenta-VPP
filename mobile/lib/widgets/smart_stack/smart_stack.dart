@@ -13,7 +13,7 @@ class SmartStack extends StatefulWidget {
   final double batteryPercent;
   final double currentConsumptionKw;
   final double? pricePerKwh;
-  final bool isPriceRising;
+  final double priceChange;
   final VoidCallback? onPriceTap;
 
   const SmartStack({
@@ -22,7 +22,7 @@ class SmartStack extends StatefulWidget {
     required this.batteryPercent,
     required this.currentConsumptionKw,
     required this.pricePerKwh,
-    this.isPriceRising = false,
+    this.priceChange = 0,
     this.onPriceTap,
   });
 
@@ -89,7 +89,7 @@ class _SmartStackState extends State<SmartStack> {
                         batteryPercent: widget.batteryPercent,
                         currentConsumptionKw: widget.currentConsumptionKw,
                         pricePerKwh: widget.pricePerKwh,
-                        isPriceRising: widget.isPriceRising,
+                        priceChange: widget.priceChange,
                         onPriceTap: widget.onPriceTap,
                       ),
                     ],

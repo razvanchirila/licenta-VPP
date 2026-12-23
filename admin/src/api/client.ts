@@ -17,6 +17,11 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler): void {
   onUnauthorized = handler
 }
 
+export function endSession(): void {
+  clearToken()
+  onUnauthorized()
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: unknown
@@ -66,8 +71,7 @@ async function send(path: string, { method = 'GET', body, auth = true }: Request
   }
 
   if (res.status === 401 && auth) {
-    clearToken()
-    onUnauthorized()
+    endSession()
     throw new ApiError(401, 'Sesiunea a expirat, autentifică-te din nou.')
   }
   if (!res.ok) throw new ApiError(res.status, errorMessage(await readJson(res), res.status))

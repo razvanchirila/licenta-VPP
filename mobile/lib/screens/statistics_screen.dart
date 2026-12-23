@@ -72,6 +72,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> with AsyncLoader<St
         backgroundColor: AppColors.surface,
         foregroundColor: Colors.white,
         elevation: 0,
+        actions: [
+          IconButton(onPressed: _loadStatistics, tooltip: 'Actualizează', icon: const Icon(Icons.refresh_rounded)),
+        ],
       ),
       body: SafeArea(
           top: false,

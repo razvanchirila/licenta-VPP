@@ -27,14 +27,18 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 from app.db.database import close_db, get_engine, get_session_context  # noqa: E402
 from app.db.init_data import seed_houses  # noqa: E402
+from app.db.models import EnergyLogModel, HouseStepModel  # noqa: E402
 from app.db.repositories import UserRepository  # noqa: E402
-from app.services import settlement  # noqa: E402
+from app.services import energy, settlement  # noqa: E402
+from app.services.analytics_service import AnalyticsService  # noqa: E402
 from app.services.auth import create_access_token  # noqa: E402
 from app.services.rate_limit import login_failures, registrations  # noqa: E402
-from app.services.simulation_loop import sim  # noqa: E402
+from app.services.retention import prune_history  # noqa: E402
+from app.services.simulation_loop import SimulationLoop, sim  # noqa: E402
 from app.services.users import create_user  # noqa: E402
 from app.settings import settings  # noqa: E402
 from main import app  # noqa: E402
+from scripts.seed import run  # noqa: E402
 
 PASSWORD = "parola123"
 
@@ -612,6 +616,157 @@ def test_stats_comparison_uses_romanian_month_names(client, user3):
     for key in ("current_month", "previous_month"):
         name, year = body[key].split()
         assert name in months and year.isdigit()
+
+
+def _insert_step(client, house_id, ts, **flows):
+    """One hour written straight into house_steps; the flows not given are 0."""
+    row = {f"{name}_kw": 0.0 for name in ("pv", "load", "device", "shed", "curtail", "ch", "dis", "imp", "exp",
+                                          "p2p_in", "p2p_out")}
+    row |= {"soc_kwh": 8.0, "price_import": 1.5, "price_export": 0.5, "price_p2p": 1.0, "dt_h": 1.0,
+            "controller": "mpc", "house_id": house_id, "sim_timestamp": ts, **flows}
+
+    async def insert():
+        async with get_session_context() as session:
+            session.add(HouseStepModel(**row))
+
+    client.portal.call(insert)
+
+
+def test_energy_sources_with_grid_charging_and_battery_export(client, user3):
+    """The night charge from the grid is not solar and not consumption; the evening battery export is not solar."""
+    _insert_step(client, 3, datetime(2024, 1, 10, 3), load_kw=1.0, imp_kw=8.0, ch_kw=7.0)
+    _insert_step(client, 3, datetime(2024, 1, 10, 19), load_kw=2.0, dis_kw=6.0, exp_kw=4.0)
+    _insert_step(client, 3, datetime(2024, 1, 10, 12), pv_kw=9.0, curtail_kw=1.0, load_kw=2.5, shed_kw=0.5,
+                 ch_kw=3.0, p2p_out_kw=1.0, exp_kw=2.0)
+    points = client.get("/api/me/energy/chart?period=day&date=2024-01-10", headers=user3).json()["data_points"]
+    night, noon, evening = points
+    assert night["grid_to_load"] == 1.0 and night["solar_to_battery"] == 0.0 and night["battery"] == 7.0
+    assert evening["battery_to_load"] == 2.0 and evening["solar_to_grid"] == 0.0 and evening["grid"] == -4.0
+    assert (noon["solar"], noon["consumption"]) == (8.0, 2.0)
+    assert (noon["solar_to_load"], noon["solar_to_battery"], noon["solar_to_neighbours"],
+            noon["solar_to_grid"]) == (2.0, 3.0, 1.0, 2.0)
+
+    async def impact():
+        async with get_session_context() as session:
+            return await energy.impact(session, 3, datetime(2024, 1, 10).date())
+
+    body = client.portal.call(impact)
+    assert (body["solar_kwh"], body["battery_kwh"], body["grid_kwh"], body["p2p_kwh"]) == (2.0, 2.0, 1.0, 0.0)
+    assert sum(body[f"{k}_percent"] for k in ("solar", "battery", "grid", "p2p")) == pytest.approx(100, abs=0.2)
+
+
+def test_statistics_compare_equal_periods_at_the_real_price(client, user3):
+    async def analytics():
+        async with get_session_context() as session:
+            fridge = await session.scalar(text("SELECT min(id) FROM devices WHERE house_id = 3"))
+            for day, kwh in ((datetime(2024, 1, 2), 3.0), (datetime(2024, 1, 20), 30.0), (datetime(2024, 2, 2), 6.0)):
+                session.add(EnergyLogModel(device_id=fridge, timestamp=day, energy_kwh=kwh, event_type="step"))
+            await session.flush()
+            service = AnalyticsService(session, now=datetime(2024, 2, 4))
+            return await service.consumption_summary(3), await service.monthly_comparison(3)
+
+    _insert_step(client, 3, datetime(2024, 2, 2), load_kw=6.0, imp_kw=6.0, price_import=1.4)
+    summary, comparison = client.portal.call(analytics)
+    assert summary.previous_period_kwh == 3.0 and summary.change_percent == 100.0    # 1-3 February against 1-3 January
+    assert summary.estimated_cost == pytest.approx(6.0 * 1.4)
+    assert comparison.previous_month_kwh == 33.0
+    assert comparison.projected_total_kwh == pytest.approx(58.0)                     # 6 kWh in 3 of 29 days
+    assert comparison.trend == "increased"
+
+
+def test_old_history_is_pruned_and_recent_history_stays(client):
+    _insert_step(client, 3, datetime(2024, 6, 1), load_kw=1.0, imp_kw=1.0)
+
+    async def prune():
+        async with get_session_context() as session:
+            await prune_history(session, datetime(2025, 6, 1).date())
+            old = await session.scalar(text("SELECT count(*) FROM house_steps WHERE sim_timestamp < '2024-04-01'"))
+            old += await session.scalar(text("SELECT count(*) FROM energy_logs WHERE timestamp < '2024-04-01'"))
+            return old, await session.scalar(
+                text("SELECT count(*) FROM house_steps WHERE sim_timestamp < '2025-01-01'"))
+
+    old, kept = client.portal.call(prune)
+    assert old == 0 and kept == 1
+
+
+def test_top_up_by_the_owner(client, user1, user3):
+    before = client.get("/api/wallet/3", headers=user3).json()
+    r = client.post("/api/wallet/3/top-up", json={"amount_lei": 50}, headers=user3)
+    assert r.status_code == 200, r.text
+    assert r.json()["balance_lei"] == pytest.approx(before["balance_lei"] + 50)
+    assert r.json()["total_earned_lei"] == before["total_earned_lei"]
+    tx = client.get("/api/wallet/3/transactions?transaction_type=topup", headers=user3).json()["transactions"]
+    assert tx[0]["amount_lei"] == 50.0
+    assert client.post("/api/wallet/3/top-up", json={"amount_lei": 50}, headers=user1).status_code == 403
+    assert client.post("/api/wallet/3/top-up", json={"amount_lei": -5}, headers=user3).status_code == 422
+
+
+def test_monthly_top_up_only_raises_the_low_wallets(client):
+    async def run():
+        async with get_session_context() as session:
+            await session.execute(text("UPDATE wallets SET balance_lei = 4 WHERE house_id = 1"))
+            await session.execute(text("UPDATE wallets SET balance_lei = 250 WHERE house_id = 2"))
+            await settlement.SettlementService(session).monthly_top_up([1, 2], 100.0, datetime(2025, 7, 1))
+            rows = await session.execute(text("SELECT balance_lei FROM wallets WHERE house_id IN (1, 2) ORDER BY id"))
+            return [r[0] for r in rows]
+
+    assert client.portal.call(run) == [100.0, 250.0]
+
+
+def test_editing_a_house_keeps_the_history_of_its_devices(client, admin):
+    house = next(h for h in client.get("/api/admin/neighbourhood", headers=admin).json()["houses"] if h["id"] == 5)
+    before = client.get("/api/houses/5/devices", headers=admin).json()
+    off = next(d for d in before if not d["critical"])
+    client.post(f"/api/houses/5/devices/{off['id']}/toggle", headers=admin)
+    body = {k: v for k, v in house.items() if k != "id"} | {"description": "alta descriere"}
+    assert client.put("/api/admin/neighbourhood/5", json=body, headers=admin).status_code == 200
+    after = client.get("/api/houses/5/devices", headers=admin).json()
+    assert [d["id"] for d in after] == [d["id"] for d in before]
+    assert next(d for d in after if d["id"] == off["id"])["status_on"] is False
+    client.post(f"/api/houses/5/devices/{off['id']}/toggle", headers=admin)
+
+
+def test_demo_seed_skips_a_house_given_to_another_account(client, admin):
+    async def seed():
+        await run([("demo-casa3", PASSWORD, 3, False)])        # house 3 belongs to user3
+
+    client.portal.call(seed)
+    assert "demo-casa3" not in [u["username"] for u in client.get("/api/admin/users", headers=admin).json()]
+
+
+def test_admin_cannot_drop_the_own_role(client, admin):
+    me = client.get("/api/auth/me", headers=admin).json()
+    r = client.put(f"/api/admin/users/{me['user_id']}", json={"is_admin": False}, headers=admin)
+    assert r.status_code == 400
+    assert client.get("/api/admin/users", headers=admin).status_code == 200
+
+
+def test_failed_logins_from_one_address_do_not_lock_the_others(client):
+    for _ in range(settings.login_max_failures + 1):
+        client.post("/api/auth/login", json={"username": "admin", "password": "gresit"},
+                    headers={"X-Forwarded-For": "203.0.113.9, 172.18.0.2"})
+    r = client.post("/api/auth/login", json={"username": "admin", "password": PASSWORD},
+                    headers={"X-Forwarded-For": "203.0.113.9, 172.18.0.2"})
+    assert r.status_code == 429
+    assert _login(client, "admin")
+    login_failures.reset()
+
+
+def test_restart_keeps_the_day_chart_and_takes_a_changed_default(client, admin, monkeypatch):
+    client.post("/api/sim/step", headers=admin)
+    before = client.get("/api/sim/history?limit=600", headers=admin).json()["steps"][-1]
+    monkeypatch.setattr(settings, "sim_controller", "mpc")
+
+    async def restart():
+        loop = SimulationLoop()
+        await loop.load()
+        return loop
+
+    loop = client.portal.call(restart)
+    assert loop.config.controller == "mpc"
+    after = loop.history[-1]
+    assert after["step"] == before["step"] and after["sim_datetime"] == before["sim_datetime"]
+    assert after["community"] == before["community"]
 
 
 # moves the clock into the next day, so it stays the last test of the module

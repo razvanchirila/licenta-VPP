@@ -50,10 +50,15 @@ export function liveReducer(state: LiveState, action: LiveAction): LiveState {
     case 'status':
       return { ...state, status: action.status }
     case 'step': {
-      const restarted = state.day.length > 0 && action.step.step < state.day[0].step
+      const last = state.day[state.day.length - 1]
+      // pushed steps (the ones with a status) come in order, so a lower number means the simulation was reset,
+      // even if today already contains that number
+      const restarted =
+        last !== undefined &&
+        (action.step.step < state.day[0].step || (action.status !== undefined && action.step.step < last.step))
       return {
         status: action.status ?? state.status,
-        day: mergeStep(state.day, action.step),
+        day: mergeStep(restarted ? [] : state.day, action.step),
         trades: mergeTrades(restarted ? [] : state.trades, stepTrades(action.step)),
       }
     }

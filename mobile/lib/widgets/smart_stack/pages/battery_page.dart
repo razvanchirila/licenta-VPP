@@ -9,7 +9,7 @@ class BatteryPage extends StatelessWidget {
   final double batteryPercent;
   final double currentConsumptionKw;
   final double? pricePerKwh;
-  final bool isPriceRising;
+  final double priceChange;
   final VoidCallback? onPriceTap;
 
   const BatteryPage({
@@ -18,7 +18,7 @@ class BatteryPage extends StatelessWidget {
     required this.batteryPercent,
     required this.currentConsumptionKw,
     required this.pricePerKwh,
-    this.isPriceRising = false,
+    this.priceChange = 0,
     this.onPriceTap,
   });
 
@@ -42,7 +42,7 @@ class BatteryPage extends StatelessWidget {
           Expanded(
             child: PriceCard(
               pricePerKwh: pricePerKwh,
-              isRising: isPriceRising,
+              change: priceChange,
               onTap: onPriceTap,
             ),
           ),

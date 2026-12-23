@@ -225,6 +225,17 @@ def test_realise_enforces_the_community_limits():
     assert negative.exp.sum() == pytest.approx(0.0)
 
 
+def test_realise_cutting_charge_at_the_import_limit_keeps_the_inverter_limit():
+    houses = tuple(HouseParams(id=i, pv_kwp=0.0, battery=deye_se_f16(1)) for i in (1, 2))
+    community = CommunityParams(houses=houses, grid=GridParams(import_max_kw=5.0, internal_line_kw=0.0))
+    state = SimState(t=0, batteries=[Battery(h.battery, h.initial_soc_kwh) for h in houses])
+    plan = replace(Dispatch.zeros(2), ch=np.array([3.0, 2.0]))
+    pv = np.array([11.5, 0.0])
+    done = realise(plan, community, pv, np.array([0.5, 6.0]), 0.5, state, 0.25)
+    assert np.all(pv - done.curtail + done.dis - done.ch <= community.houses[0].inverter_kw + 1e-9)
+    assert done.curtail[0] > 0
+
+
 def test_realise_over_the_import_limit_neighbours_discharge_before_a_house_sheds():
     houses = (HouseParams(id=1, pv_kwp=0.0), *(HouseParams(id=i, pv_kwp=0.0, battery=deye_se_f16(1)) for i in (2, 3)))
     community = CommunityParams(houses=houses, grid=GridParams(import_max_kw=3.0, export_max_kw=5.0))

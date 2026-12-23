@@ -20,6 +20,6 @@ Restaurare din copia de noapte (`/opt/vpp/backups`):
 
 ```
 cd /opt/vpp && docker compose stop api
-gunzip -c backups/<fisier>.sql.gz | docker compose exec -T db psql -q -U vpp -d vpp
+gunzip -c backups/<fisier>.sql.gz | docker compose exec -T db psql -q -1 -v ON_ERROR_STOP=1 -U vpp -d vpp
 docker compose start api
 ```

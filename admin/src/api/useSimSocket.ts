@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { ApiError } from './client'
+import { ApiError, endSession } from './client'
 import { api } from './endpoints'
 import type { SocketMessage } from '../types/api'
 
@@ -47,11 +47,12 @@ export function useSimSocket(token: string, onMessage: (msg: SocketMessage) => v
     const connect = () => {
       ws = new WebSocket(socketUrl(token))
       ws.onopen = () => {
-        attempt = 0
         setInfo({ state: 'open', retryInSeconds: null })
         pingTimer = window.setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send('ping'), PING_MS)
       }
       ws.onmessage = (ev) => {
+        // not in onopen: a server that accepts and closes right away would be asked every second
+        attempt = 0
         const msg = parseMessage(ev.data)
         if (msg) handleMessage(msg)
       }
@@ -66,9 +67,11 @@ export function useSimSocket(token: string, onMessage: (msg: SocketMessage) => v
       setInfo({ state: 'closed', retryInSeconds: Math.round(delay / 1000) })
       retryTimer = window.setTimeout(async () => {
         setInfo({ state: 'connecting', retryInSeconds: null })
-        // an expired token also closes the socket (code 1008); /me then triggers the 401 logout
+        // an expired token or a lost admin role also closes the socket (code 1008); /me tells which
         try {
-          await api.me()
+          const me = await api.me()
+          if (disposed) return
+          if (!me.is_admin) return endSession()
         } catch (e) {
           if (e instanceof ApiError && e.status === 401) return
         }

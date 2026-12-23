@@ -49,7 +49,7 @@ class MonthlyComparisonCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      '${comparison.changePercent?.abs().toStringAsFixed(1) ?? '0'}%',
+                      comparison.changePercent == null ? '–' : '${comparison.changePercent!.abs().toStringAsFixed(1)}%',
                       style: TextStyle(fontWeight: FontWeight.bold, color: trendColor),
                     ),
                   ],

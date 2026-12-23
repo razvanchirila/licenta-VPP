@@ -1,7 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import client_address, get_current_user
 from app.api.schemas import LoginRequest, RegisterRequest
 from app.db.database import get_session
 from app.db.models import UserModel
@@ -21,8 +21,8 @@ def _too_many(window) -> HTTPException:
 
 
 @router.post("/login")
-async def login(body: LoginRequest, session: AsyncSession = Depends(get_session)):
-    key = body.username.lower()
+async def login(body: LoginRequest, request: Request, session: AsyncSession = Depends(get_session)):
+    key = f"{body.username.lower()}|{client_address(request)}"
     if login_failures.count(key) >= settings.login_max_failures:
         raise _too_many(login_failures)
     user = await UserRepository(session).get_by_username(body.username)

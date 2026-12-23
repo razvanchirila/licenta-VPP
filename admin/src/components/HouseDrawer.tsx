@@ -151,10 +151,11 @@ export function HouseDrawer() {
 
   const stepNumber = last?.step
   useEffect(() => {
-    if (stepNumber === undefined) return
-    void queryClient.invalidateQueries({ queryKey: ['house', id] })
-    void queryClient.invalidateQueries({ queryKey: ['wallet', id] })
-  }, [stepNumber, id, queryClient])
+    if (stepNumber === undefined || missing) return
+    // at high speed a new step comes before the answer; cancelling it every time would never show anything
+    void queryClient.invalidateQueries({ queryKey: ['house', id] }, { cancelRefetch: false })
+    void queryClient.invalidateQueries({ queryKey: ['wallet', id] }, { cancelRefetch: false })
+  }, [stepNumber, id, missing, queryClient])
 
   const close = () => navigate('/case')
   useEffect(() => {

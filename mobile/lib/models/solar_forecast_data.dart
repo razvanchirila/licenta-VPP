@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 class SolarForecastData {
   /// Hourly power production in watts (DateTime -> watts)
   final Map<DateTime, double> hourlyWatts;
@@ -58,7 +60,8 @@ class SolarForecastData {
       final dtStr =
           '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')}';
       if (dtStr == dateStr) {
-        result[dateTime.hour] = watts;
+        // the last point of a day falls at sunset (e.g. 18:27, 0 W) and must not replace the one at 18:00
+        result[dateTime.hour] = math.max(result[dateTime.hour] ?? 0, watts);
       }
     });
 

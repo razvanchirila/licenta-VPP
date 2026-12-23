@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_interface/core/async_value.dart';
@@ -12,7 +14,7 @@ import 'package:flutter_interface/widgets/price_chart_widget.dart';
 import 'package:flutter_interface/widgets/trading/history_tab.dart';
 import 'package:flutter_interface/widgets/trading/trading_data.dart';
 import 'package:flutter_interface/widgets/trading/trading_settings_tab.dart';
-import 'package:flutter_interface/widgets/trading/vpp_transfer_dialog.dart';
+import 'package:flutter_interface/widgets/trading/amount_dialog.dart';
 import 'package:flutter_interface/widgets/trading/wallet_tab.dart';
 
 class TradingScreen extends StatefulWidget {
@@ -33,6 +35,7 @@ class _TradingScreenState extends State<TradingScreen>
   PriceSeries _series = PriceSeries.import;
   bool _isPriceLoading = false;
   String? _priceError;
+  Timer? _priceTimer;
 
   @override
   void initState() {
@@ -40,10 +43,12 @@ class _TradingScreenState extends State<TradingScreen>
     _tabController = TabController(length: 4, vsync: this);
     _loadTradingData();
     _loadPrices();
+    _priceTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshPrices());
   }
 
   @override
   void dispose() {
+    _priceTimer?.cancel();
     _tabController.dispose();
     super.dispose();
   }
@@ -65,7 +70,7 @@ class _TradingScreenState extends State<TradingScreen>
           walletTransactions: results[4] as List<WalletTx>,
           config: results[5] as SimConfig?,
         );
-      });
+      }, keepPrevious: true);
 
   Future<SimConfig?> _fetchConfigOrNull() async {
     try {
@@ -96,6 +101,15 @@ class _TradingScreenState extends State<TradingScreen>
     }
   }
 
+  /// Follows the simulated clock without a spinner; an error leaves the last curve on screen.
+  Future<void> _refreshPrices() async {
+    if (_isPriceLoading || _prices == null) return;
+    try {
+      final prices = await userApiService.getSimPrices();
+      if (mounted) setState(() => _prices = prices);
+    } catch (_) {}
+  }
+
   void _showSnackBar(String message, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -106,12 +120,18 @@ class _TradingScreenState extends State<TradingScreen>
   }
 
   Future<void> _transferToVpp(Wallet wallet) async {
-    final value = await showVppTransferDialog(context, rateLeiKwh: wallet.vppBaseRateLeiKwh);
+    final rate = wallet.vppBaseRateLeiKwh.toStringAsFixed(2);
+    final value = await showAmountDialog(
+      context,
+      title: 'Transferă energie în rezerva VPP',
+      text: 'Energia se mută din bateria ta în rezerva VPP și operatorul te plătește cu $rate lei/kWh.',
+      unit: 'kWh',
+      initial: '1.0',
+      confirm: 'Transferă',
+      min: 0.01,
+      max: 1000,
+    );
     if (value == null || !mounted) return;
-    if (value <= 0 || value > 1000) {
-      _showSnackBar('Introdu o cantitate între 0 și 1000 kWh', isError: true);
-      return;
-    }
     try {
       final result = await userApiService.transferToVpp(value);
       if (!mounted) return;
@@ -120,6 +140,28 @@ class _TradingScreenState extends State<TradingScreen>
         'încasat ${result.paymentLei.toStringAsFixed(2)} lei',
       );
       _loadTradingData();
+    } on ApiException catch (e) {
+      _showSnackBar(e.message, isError: true);
+    }
+  }
+
+  Future<void> _topUpWallet() async {
+    final value = await showAmountDialog(
+      context,
+      title: 'Alimentează portofelul',
+      text: 'Portofelul plătește energia cumpărată de la vecini. La începutul fiecărei luni simulate, '
+          'un sold mai mic decât cel inițial e completat automat.',
+      unit: 'lei',
+      initial: '50',
+      confirm: 'Alimentează',
+      min: 1,
+      max: 1000,
+    );
+    if (value == null || !mounted) return;
+    try {
+      await userApiService.topUpWallet(value);
+      _showSnackBar('Portofel alimentat cu ${value.toStringAsFixed(2)} lei');
+      if (mounted) _loadTradingData();
     } on ApiException catch (e) {
       _showSnackBar(e.message, isError: true);
     }
@@ -167,6 +209,7 @@ class _TradingScreenState extends State<TradingScreen>
                   transactions: data.walletTransactions,
                   onRefresh: _loadTradingData,
                   onTransfer: () => _transferToVpp(data.wallet),
+                  onTopUp: _topUpWallet,
                 ),
                 HistoryTab(trades: data.history, onRefresh: _loadTradingData),
                 TradingSettingsTab(prefs: data.prefs, config: data.config, onMessage: _showSnackBar),

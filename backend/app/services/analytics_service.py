@@ -9,8 +9,8 @@ from enum import Enum
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.repositories import EnergyLogRepository
+from app.services.energy import average_import_price
 
-DEFAULT_PRICE_PER_KWH = 1.0   # rough retail price behind the "estimated cost" fields
 CURRENCY = "RON"
 
 
@@ -70,13 +70,14 @@ class MonthlyComparison:
 
 
 def _change_percent(current: float, previous: float) -> float | None:
-    if previous == 0:
-        return 100.0 if current > 0 else 0.0
+    if previous <= 0:
+        return None
     return round((current - previous) / previous * 100, 1)
 
 
 class AnalyticsService:
     def __init__(self, session: AsyncSession, now: datetime):
+        self.session = session
         self.repo = EnergyLogRepository(session)
         self.now = now
 
@@ -92,7 +93,8 @@ class AnalyticsService:
         return midnight, now
 
     def _previous_period_dates(self, period: TimePeriod) -> tuple[datetime, datetime]:
-        start, _ = self._period_dates(period)
+        """The same length of the previous period: three days of May are compared with three days of April."""
+        start, now = self._period_dates(period)
         if period == TimePeriod.WEEK:
             prev = start - timedelta(days=7)
         elif period == TimePeriod.MONTH:
@@ -101,13 +103,14 @@ class AnalyticsService:
             prev = start.replace(year=start.year - 1)
         else:
             prev = start - timedelta(days=1)
-        return prev, start - timedelta(microseconds=1)
+        return prev, min(prev + (now - start), start - timedelta(microseconds=1))
 
-    async def top_consumers(self, house_id: int, period: TimePeriod = TimePeriod.MONTH, limit: int = 10,
-                            price_per_kwh: float = DEFAULT_PRICE_PER_KWH) -> tuple[float, list[DeviceConsumption]]:
+    async def top_consumers(self, house_id: int, period: TimePeriod = TimePeriod.MONTH,
+                            limit: int = 10) -> tuple[float, list[DeviceConsumption]]:
         start, end = self._period_dates(period)
         rows = await self.repo.get_aggregated_by_device(house_id, start, end)
         total = sum(r["total_kwh"] for r in rows)
+        price_per_kwh = await average_import_price(self.session, house_id, start, end)
         devices = [
             DeviceConsumption(
                 device_id=r["device_id"], device_name=r["device_name"], total_kwh=round(r["total_kwh"], 4),
@@ -118,12 +121,12 @@ class AnalyticsService:
         ]
         return round(total, 4), devices
 
-    async def consumption_summary(self, house_id: int, period: TimePeriod = TimePeriod.MONTH,
-                                  price_per_kwh: float = DEFAULT_PRICE_PER_KWH) -> ConsumptionSummary:
+    async def consumption_summary(self, house_id: int, period: TimePeriod = TimePeriod.MONTH) -> ConsumptionSummary:
         start, end = self._period_dates(period)
         prev_start, prev_end = self._previous_period_dates(period)
         current = await self.repo.get_total_for_period(house_id, start, end)
         previous = await self.repo.get_total_for_period(house_id, prev_start, prev_end)
+        price_per_kwh = await average_import_price(self.session, house_id, start, end)
         days = (end - start).days + 1
         return ConsumptionSummary(
             total_kwh=round(current, 4), average_daily_kwh=round(current / days, 4) if days > 0 else 0.0,
@@ -135,7 +138,7 @@ class AnalyticsService:
     async def chart_data(self, house_id: int, start_date: datetime,
                          end_date: datetime) -> tuple[str, list[ChartDataPoint]]:
         days_range = (end_date - start_date).days
-        if days_range < 7:
+        if days_range < 2:
             rows = await self.repo.get_aggregated_by_hour(house_id, start_date, end_date)
             return "hourly", [ChartDataPoint(datetime.combine(r["date"], datetime.min.time()).replace(hour=r["hour"]),
                                              r["total_kwh"]) for r in rows]
@@ -158,8 +161,9 @@ class AnalyticsService:
         previous = await self.repo.get_total_for_period(house_id, prev_start, prev_end)
         days_in_month = calendar.monthrange(now.year, now.month)[1]
         days_remaining = days_in_month - now.day
-        projected = current / now.day * days_in_month if days_remaining > 0 else current
-        change = _change_percent(current, previous)
+        elapsed_days = (now - current_start) / timedelta(days=1)
+        projected = current / elapsed_days * days_in_month if elapsed_days > 0 else 0.0
+        change = _change_percent(projected, previous) if current > 0 else None
         trend = "unchanged" if not change else ("increased" if change > 0 else "decreased")
         return MonthlyComparison(
             current_month=_month_label(now), current_month_kwh=round(current, 4),

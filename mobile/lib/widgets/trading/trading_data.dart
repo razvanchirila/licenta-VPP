@@ -29,6 +29,8 @@ String walletTxTypeLabel(String type) {
       return 'Plată P2P';
     case 'vpp_payment':
       return 'Plată rezervă VPP';
+    case 'topup':
+      return 'Alimentare';
     case 'initial':
       return 'Sold inițial';
     default:
