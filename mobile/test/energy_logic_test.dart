@@ -10,8 +10,11 @@ EnergyPoint point({
   double battery = 0,
   double grid = 0,
   double p2p = 0,
+  double solarToLoad = 0,
   double solarToGrid = 0,
   double solarToBattery = 0,
+  double solarToNeighbours = 0,
+  double neighboursToLoad = 0,
   double gridToLoad = 0,
   double batteryToLoad = 0,
 }) =>
@@ -22,7 +25,10 @@ EnergyPoint point({
       battery: battery,
       grid: grid,
       p2p: p2p,
+      solarToLoad: solarToLoad,
       solarToBattery: solarToBattery,
+      solarToNeighbours: solarToNeighbours,
+      neighboursToLoad: neighboursToLoad,
       batteryToLoad: batteryToLoad,
       gridToLoad: gridToLoad,
       solarToGrid: solarToGrid,
@@ -74,10 +80,9 @@ void main() {
   group('EnergyBreakdown', () {
     test('integrates kW points into kWh with hoursPerPoint', () {
       final points = [
-        // p2p < 0 = selling 0.5 kW; solarToLoad = 4 - 1 - 0.5 - 0.5 = 2 kW
-        point(solar: 4, consumption: 2, solarToBattery: 1, solarToGrid: 0.5, p2p: -0.5),
-        // p2p > 0 = buying 0.5 kW
-        point(solar: 0, consumption: 2, gridToLoad: 1, batteryToLoad: 0.5, p2p: 0.5),
+        point(solar: 4, consumption: 2, solarToLoad: 2, solarToBattery: 1, solarToGrid: 0.5, solarToNeighbours: 0.5),
+        // the battery also charges 3 kW from the grid, which is neither production nor consumption
+        point(consumption: 2, gridToLoad: 1, batteryToLoad: 0.5, neighboursToLoad: 0.5, battery: 3, grid: 4),
       ];
       final b = EnergyBreakdown.fromPoints(points, 0.5);
 

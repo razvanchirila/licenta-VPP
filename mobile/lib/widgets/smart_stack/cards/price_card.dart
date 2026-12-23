@@ -4,19 +4,21 @@ import 'package:flutter_interface/core/theme.dart';
 
 class PriceCard extends StatelessWidget {
   final double? pricePerKwh;
-  final bool isRising;
+
+  /// lei/kWh against the previous price of the day; 0 = no change yet.
+  final double change;
   final VoidCallback? onTap;
 
   const PriceCard({
     super.key,
     required this.pricePerKwh,
-    required this.isRising,
+    required this.change,
     this.onTap,
   });
 
   Color get _trendColor {
-    if (pricePerKwh == null) return AppColors.slate;
-    return isRising ? AppColors.red : AppColors.green;
+    if (pricePerKwh == null || change == 0) return AppColors.slate;
+    return change > 0 ? AppColors.red : AppColors.green;
   }
 
   @override
@@ -38,9 +40,9 @@ class PriceCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              price == null
+              price == null || change == 0
                   ? Icons.remove_rounded
-                  : (isRising ? Icons.trending_up_rounded : Icons.trending_down_rounded),
+                  : (change > 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded),
               color: _trendColor,
               size: 24,
             ),

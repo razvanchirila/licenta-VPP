@@ -5,6 +5,7 @@ cd /opt/vpp
 umask 077
 
 file="backups/vpp-$(date +%F-%H%M).sql.gz"
+trap 'rm -f "$file.tmp"' EXIT
 docker compose exec -T db pg_dump -U vpp -d vpp --clean --if-exists --no-owner | gzip > "$file.tmp"
 mv "$file.tmp" "$file"
 find backups -name 'vpp-*.sql.gz' -mtime +6 -delete

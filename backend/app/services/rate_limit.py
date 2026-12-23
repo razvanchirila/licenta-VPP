@@ -39,6 +39,6 @@ class SlidingWindow:
             self._hits.pop(key, None)
 
 
-# failed logins per username, so the limit holds behind the reverse proxies (they hide the client IP)
+# failed logins per (username, client address), so nobody can lock another person's account from outside
 login_failures = SlidingWindow(window_seconds=300)
 registrations = SlidingWindow(window_seconds=3600)

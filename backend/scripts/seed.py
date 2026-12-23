@@ -37,12 +37,16 @@ async def run(entries: list[Entry], reset_password: bool = False) -> None:
         repo = UserRepository(session)
         for username, password, house_id, is_admin in entries:
             role = "admin" if is_admin else f"casa {house_id}"
-            if await create_user(session, username, password, house_id, is_admin):
+            user = await repo.get_by_username(username)
+            if user is None and house_id is not None and await repo.is_house_assigned(house_id):
+                # the admin gave the house to another account; failing here would keep the api from starting
+                print(f"  sarit   {username:<12} ({role} are alt utilizator)")
+                continue
+            if user is None and await create_user(session, username, password, house_id, is_admin):
                 status = "creat"
             else:
                 status = "exista"
-                user = await repo.get_by_username(username)
-                if reset_password and not verify_password(password, user.password_hash):
+                if reset_password and user and not verify_password(password, user.password_hash):
                     user.password_hash = hash_password(password)
                     await session.flush()
                     status = "parola"

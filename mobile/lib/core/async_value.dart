@@ -57,5 +57,19 @@ mixin AsyncLoader<T, W extends StatefulWidget> on State<W> {
     }
   }
 
-  void updateData(T data) => setState(() => state = AsyncValue.data(data));
+  /// Also drops the requests on their way: they were sent before this change.
+  void updateData(T data) {
+    _requestId++;
+    setState(() => state = AsyncValue.data(data));
+  }
+
+  /// Periodic refresh: no spinner, and a failed request leaves the screen as it was.
+  Future<void> refreshQuietly(Future<T> Function() fetch) async {
+    if (state.isLoading || !state.hasData) return;
+    final id = ++_requestId;
+    try {
+      final data = await fetch();
+      if (mounted && id == _requestId) setState(() => state = AsyncValue.data(data));
+    } catch (_) {}
+  }
 }

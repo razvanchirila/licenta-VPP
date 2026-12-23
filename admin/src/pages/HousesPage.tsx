@@ -66,7 +66,7 @@ export function HousesPage() {
                         <strong>{house.name}</strong>
                       </td>
                       <td className="muted">{house.user ?? '–'}</td>
-                      <td>{step?.mode ?? house.mode}</td>
+                      <td>{house.mode}</td>
                       <td className={clsx(tableStyles.right, 'num')}>
                         {house.has_battery ? `${formatNumber(step?.soc_percent ?? house.battery?.soc_percent, 1)} %` : 'fără baterie'}
                       </td>

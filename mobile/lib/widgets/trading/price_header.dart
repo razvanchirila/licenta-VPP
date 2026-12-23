@@ -34,7 +34,7 @@ class PriceHeader extends StatelessWidget {
     final isUp = change > 0;
     final isDown = change < 0;
     final changeColor = isUp ? AppColors.priceUp : (isDown ? AppColors.priceDown : Colors.white54);
-    final prev = p?.previous?.value(series) ?? 0;
+    final prev = p?.previousValue(series) ?? 0;
     final percent = prev.abs() > 1e-9 ? change / prev.abs() * 100 : 0.0;
 
     return Padding(
@@ -105,7 +105,7 @@ class PriceHeader extends StatelessWidget {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    '· față de pasul anterior',
+                    '· față de prețul anterior',
                     style: GoogleFonts.inter(color: Colors.white38, fontSize: 13),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

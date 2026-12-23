@@ -73,7 +73,7 @@ echo Porturi folosite: backend %API_PORT%, aplicatie %WEB_PORT%, baza de date %P
 echo.
 echo Construiesc si pornesc containerele. Prima data dureaza cateva minute ...
 docker compose up --build -d
-docker compose ps --status running --services | findstr /x "api" >nul
+docker compose ps --status running --services | findstr /b "api" >nul
 if errorlevel 1 (
     echo.
     echo Pornirea a esuat. Daca mai sus scrie "ports are not available", portul %API_PORT% sau %WEB_PORT%

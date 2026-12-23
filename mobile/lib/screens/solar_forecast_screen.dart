@@ -11,7 +11,9 @@ import 'package:flutter_interface/widgets/solar_forecast/forecast_total_card.dar
 import 'package:flutter_interface/widgets/solar_forecast/hourly_production_chart.dart';
 
 class SolarForecastScreen extends StatefulWidget {
-  const SolarForecastScreen({super.key});
+  final double kwp;
+
+  const SolarForecastScreen({super.key, this.kwp = SolarForecastService.defaultKwp});
 
   @override
   State<SolarForecastScreen> createState() => _SolarForecastScreenState();
@@ -30,14 +32,15 @@ class _SolarForecastScreenState extends State<SolarForecastScreen> {
 
   Future<void> _loadForecast({bool forceRefresh = false}) async {
     setState(() => _isLoading = true);
-    final result = await solarForecastService.getForecast(forceRefresh: forceRefresh);
+    final result = await solarForecastService.getForecast(kwp: widget.kwp, forceRefresh: forceRefresh);
     if (!mounted) return;
     setState(() {
       _result = result;
       _isLoading = false;
       if (result.hasData && _selectedDate == null) {
         final dates = result.data!.availableDates;
-        if (dates.isNotEmpty) _selectedDate = dates.first;
+        final today = ForecastLabels.ymd(DateTime.now());
+        if (dates.isNotEmpty) _selectedDate = dates.contains(today) ? today : dates.first;
       }
     });
   }

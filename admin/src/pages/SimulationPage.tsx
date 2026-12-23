@@ -149,7 +149,7 @@ function ConfigForm({ config, onSave, onReset, busy }: {
         <button type="button" className="btn" disabled={busy} onClick={onReset}>
           Valori implicite
         </button>
-        <span className="muted">Modificările se aplică de la pasul următor.</span>
+        <span className="muted">Se aplică de la pasul următor. Valorile implicite includ controllerul și viteza.</span>
       </div>
     </form>
   )
@@ -214,7 +214,7 @@ export function SimulationPage() {
   const paused = Boolean(status?.paused)
   const busy = action.isPending || step.isPending
   const sim = simStateLabel(status)
-  const controller = config.data?.controller ?? status?.controller
+  const controller = status?.controller ?? config.data?.controller
 
   return (
     <div className={styles.page}>

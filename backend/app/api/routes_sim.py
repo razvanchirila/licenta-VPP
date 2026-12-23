@@ -19,7 +19,9 @@ async def status(_: UserModel = Depends(get_current_user)):
 
 @router.get("/prices")
 async def prices(_: UserModel = Depends(get_current_user)):
-    return {"date": sim.day.isoformat(), "dt_hours": sim.dt_h, "current_step": sim.t, "prices": sim.prices_today()}
+    data_year = sim.data_year if sim.data_source == "real" else None
+    return {"date": sim.day.isoformat(), "dt_hours": sim.dt_h, "current_step": sim.t, "data_year": data_year,
+            "prices": sim.prices_today()}
 
 
 @router.get("/history")

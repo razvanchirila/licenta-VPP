@@ -8,6 +8,8 @@ import 'package:flutter_interface/core/theme.dart';
 class HouseSection extends StatefulWidget {
   final String houseImage;
 
+  final bool hasBattery;
+
   /// Puterea bateriei (kW): pozitiv = încărcare, negativ = descărcare
   final double batteryPower;
   final int powerwallPercentage;
@@ -23,6 +25,7 @@ class HouseSection extends StatefulWidget {
   const HouseSection({
     super.key,
     this.houseImage = 'assets/casa_noapte_lumini.png',
+    this.hasBattery = true,
     this.batteryPower = 4.1,
     this.powerwallPercentage = 98,
     this.gridPower = 0.0,
@@ -226,14 +229,15 @@ class _HouseSectionState extends State<HouseSection> with SingleTickerProviderSt
                   ),
                 ),
               ),
-              CustomPaint(
-                size: Size(availableWidth, availableHeight),
-                painter: BatteryBarPainter(
-                  batteryTop: batteryTop,
-                  batteryBottom: batteryBottom,
-                  batteryPercentage: widget.powerwallPercentage,
+              if (widget.hasBattery)
+                CustomPaint(
+                  size: Size(availableWidth, availableHeight),
+                  painter: BatteryBarPainter(
+                    batteryTop: batteryTop,
+                    batteryBottom: batteryBottom,
+                    batteryPercentage: widget.powerwallPercentage,
+                  ),
                 ),
-              ),
               Positioned(
                 left: solarTarget.dx - 35,
                 top: topLabelsY,
@@ -254,14 +258,15 @@ class _HouseSectionState extends State<HouseSection> with SingleTickerProviderSt
                   semanticsId: 'home-load',
                 ),
               ),
-              Positioned(
-                left: batteryLineStart.dx - 50,
-                top: batteryLabelY,
-                child: BatteryIndicator(
-                  power: widget.batteryPower,
-                  percentage: widget.powerwallPercentage,
+              if (widget.hasBattery)
+                Positioned(
+                  left: batteryLineStart.dx - 50,
+                  top: batteryLabelY,
+                  child: BatteryIndicator(
+                    power: widget.batteryPower,
+                    percentage: widget.powerwallPercentage,
+                  ),
                 ),
-              ),
               Positioned(
                 left: gridTarget.dx - 30,
                 top: gridLabelY,

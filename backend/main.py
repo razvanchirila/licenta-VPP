@@ -1,5 +1,6 @@
 """FastAPI process: simulation loop + JSON API (/api/*). Run from backend/: python main.py [--dev]"""
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -28,6 +29,21 @@ from app.settings import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("vpp")
+
+
+class HideToken(logging.Filter):
+    """uvicorn logs the WebSocket address, which carries the operator's token (?token=...)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(re.sub(r"token=[^&\s\"]+", "token=***", a) if isinstance(a, str) else a
+                                for a in record.args)
+        return True
+
+
+for name in ("uvicorn.access", "uvicorn.error"):
+    logging.getLogger(name).addFilter(HideToken())
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

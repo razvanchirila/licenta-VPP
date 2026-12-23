@@ -51,7 +51,8 @@ async def community_state(session: AsyncSession, sim: SimulationLoop) -> dict:
 async def today_totals(session: AsyncSession, day: date) -> dict:
     start = datetime.combine(day, datetime.min.time())
     end = start + timedelta(days=1)
-    in_day = (S.sim_timestamp >= start, S.sim_timestamp < end)
+    # the house ids let PostgreSQL use the (house_id, sim_timestamp) index instead of reading the whole table
+    in_day = (S.house_id.in_(select(HouseModel.id)), S.sim_timestamp >= start, S.sim_timestamp < end)
 
     def kwh(col):
         return func.coalesce(func.sum(col * S.dt_h), 0.0)

@@ -26,17 +26,17 @@ class StatisticsRules {
   static DateTime simulatedNow(SimPrices? prices, DateTime fallback) =>
       prices?.current?.timestamp ?? DateTime.tryParse(prices?.date ?? '') ?? fallback;
 
-  /// The backend clamps the window to the simulated data.
+  /// The same calendar period as the total of `/stats/summary`.
   static (DateTime, DateTime) chartRange(String period, DateTime now) {
     switch (period) {
       case 'day':
-        return (now.subtract(const Duration(days: 1)), now);
+        return (DateTime(now.year, now.month, now.day), now);
       case 'week':
-        return (now.subtract(const Duration(days: 7)), now);
+        return (DateTime(now.year, now.month, now.day - now.weekday + 1), now);
       case 'year':
-        return (DateTime(now.year - 1, now.month, 1), now);
+        return (DateTime(now.year, 1, 1), now);
       default:
-        return (now.subtract(const Duration(days: 30)), now);
+        return (DateTime(now.year, now.month, 1), now);
     }
   }
 
