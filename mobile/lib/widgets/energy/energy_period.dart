@@ -15,9 +15,10 @@ class EnergyPeriod {
   static DateTime shift(DateTime base, String period, int direction) {
     switch (period) {
       case day:
-        return base.add(Duration(days: direction));
+        // not Duration(days: 1): the days when the clock changes have 23 or 25 hours
+        return DateTime(base.year, base.month, base.day + direction);
       case week:
-        return base.add(Duration(days: direction * 7));
+        return DateTime(base.year, base.month, base.day + direction * 7);
       case month:
         final firstOfTarget = DateTime(base.year, base.month + direction, 1);
         final lastDay = DateTime(firstOfTarget.year, firstOfTarget.month + 1, 0).day;
@@ -31,8 +32,8 @@ class EnergyPeriod {
     if (date == null) return 'Ziua simulată';
     switch (period) {
       case week:
-        final weekStart = date.subtract(Duration(days: date.weekday - 1));
-        final weekEnd = weekStart.add(const Duration(days: 6));
+        final weekStart = DateTime(date.year, date.month, date.day - date.weekday + 1);
+        final weekEnd = DateTime(weekStart.year, weekStart.month, weekStart.day + 6);
         return '${DateFormat('dd/MM').format(weekStart)} - ${DateFormat('dd/MM').format(weekEnd)}';
       case month:
         return DateFormat('MM/yyyy').format(date);

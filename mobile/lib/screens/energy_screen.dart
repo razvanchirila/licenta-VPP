@@ -49,7 +49,8 @@ class _EnergyScreenState extends State<EnergyScreen> with AsyncLoader<EnergyChar
   }
 
   void _navigateDate(int direction) {
-    setState(() => _currentDate = EnergyPeriod.shift(_currentDate ?? DateTime.now(), _period, direction));
+    if (_currentDate == null) return; // the simulated day is not known until the first answer
+    setState(() => _currentDate = EnergyPeriod.shift(_currentDate!, _period, direction));
     _loadChart();
   }
 
@@ -69,6 +70,11 @@ class _EnergyScreenState extends State<EnergyScreen> with AsyncLoader<EnergyChar
             ScreenHeader(
               title: 'Energie',
               actions: [
+                IconButton(
+                  onPressed: _loadChart,
+                  tooltip: 'Actualizează',
+                  icon: Icon(Icons.refresh_rounded, color: Colors.white.withValues(alpha: 0.8), size: 24),
+                ),
                 IconButton(
                   onPressed: () => showChartFilterSheet(
                     context,
@@ -130,7 +136,7 @@ class _EnergyScreenState extends State<EnergyScreen> with AsyncLoader<EnergyChar
 
   Widget _buildChartCard(List<EnergyPoint> points) {
     final Widget content;
-    if (state.isLoading) {
+    if (state.isLoading && points.isEmpty) {
       content = const Center(child: CircularProgressIndicator(color: AppColors.blue));
     } else if (points.isEmpty) {
       content = Center(
@@ -147,7 +153,7 @@ class _EnergyScreenState extends State<EnergyScreen> with AsyncLoader<EnergyChar
     return Semantics(
       container: true,
       identifier: 'energy-chart',
-      label: state.isLoading
+      label: state.isLoading && points.isEmpty
           ? 'Grafic energie, se încarcă'
           : points.isEmpty
               ? null
@@ -156,7 +162,7 @@ class _EnergyScreenState extends State<EnergyScreen> with AsyncLoader<EnergyChar
       child: SizedBox(
         height: 300,
         child: SurfaceCard(
-          padding: points.isEmpty || state.isLoading ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 16, 16, 8),
+          padding: points.isEmpty ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 16, 16, 8),
           child: content,
         ),
       ),

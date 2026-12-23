@@ -154,6 +154,9 @@ class UserApiService {
   Future<VppTransferResult> transferToVpp(double energyKwh) async => VppTransferResult.fromJson(
       asMap(await client.post('/wallet/${_requireHouse()}/transfer-to-vpp', body: {'energy_kwh': energyKwh})));
 
+  Future<void> topUpWallet(double amountLei) async =>
+      client.post('/wallet/${_requireHouse()}/top-up', body: {'amount_lei': amountLei});
+
   Future<SimPrices> getSimPrices() async => SimPrices.fromJson(asMap(await client.get('/sim/prices')));
 
   Future<SimConfig> getSimConfig() async => SimConfig.fromJson(asMap(await client.get('/config')));

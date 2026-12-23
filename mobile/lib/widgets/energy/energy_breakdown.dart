@@ -40,10 +40,10 @@ class EnergyBreakdown {
       solarToLoad += p.solarToLoad * h;
       solarToGrid += p.solarToGrid * h;
       solarToBattery += p.solarToBattery * h;
-      solarToNeighbours += p.p2pSell * h;
+      solarToNeighbours += p.solarToNeighbours * h;
       fromGrid += p.gridToLoad * h;
       fromBattery += p.batteryToLoad * h;
-      fromNeighbours += p.p2pBuy * h;
+      fromNeighbours += p.neighboursToLoad * h;
     }
 
     return EnergyBreakdown(

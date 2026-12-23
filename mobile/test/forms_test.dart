@@ -115,6 +115,26 @@ void main() {
     });
   });
 
+  testWidgets('the wallet top-up explains a wrong amount and sends a good one', (tester) async {
+    setViewport(tester, phones.last);
+    await withFixtures(() async {
+      await pumpScreen(tester, const TradingScreen());
+      await tapAndSettle(tester, find.text('Portofel'));
+      await tapAndSettle(tester, find.text('Alimentează portofelul'));
+      final field = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+      await tester.enterText(field, 'abc');
+      await tapAndSettle(tester, find.text('Alimentează'));
+      expect(find.text('Între 1 și 1000 lei'), findsOneWidget);
+      expect(writeLog, isEmpty);
+
+      await tester.enterText(field, '25,5');
+      await tapAndSettle(tester, find.text('Alimentează'));
+      expect(writeLog.single.url.path, endsWith('/top-up'));
+      expect(sentBody(0)['amount_lei'], 25.5);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
   group('trading settings', () {
     Finder priceField() =>
         find.descendant(of: find.bySemanticsIdentifier('trading-fixed-price'), matching: find.byType(TextField));

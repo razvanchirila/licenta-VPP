@@ -9,11 +9,12 @@ class SolarForecastService {
   static const double defaultLatitude = SiteLocation.latitude;
   static const double defaultLongitude = SiteLocation.longitude;
   static const double defaultDeclination = 35.0; // tilt angle
-  static const double defaultAzimuth = 180.0; // south facing
+  static const double defaultAzimuth = 0.0; // south; forecast.solar counts from -180 (north) through 0 to 180
   static const double defaultKwp = 10.0;
 
-  static const String _cacheKey = 'solar_forecast_cache';
-  static const String _cacheTimestampKey = 'solar_forecast_timestamp';
+  static const String _cacheKey = 'solar_forecast_cache_south';
+  static const String _cacheTimestampKey = 'solar_forecast_timestamp_south';
+  static const String _cacheKwpKey = 'solar_forecast_kwp_south';
   static const Duration _cacheDuration = Duration(hours: 6);
 
   static final SolarForecastService _instance = SolarForecastService._internal();
@@ -34,6 +35,15 @@ class SolarForecastService {
     final power = kwp ?? defaultKwp;
 
     return 'https://api.forecast.solar/estimate/$latitude/$longitude/$declination/$azimuth/$power';
+  }
+
+  /// Another user of the same browser may have a different PV size.
+  Future<void> _dropCacheOfOtherSize(double kwp) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getDouble(_cacheKwpKey) == kwp) return;
+    await prefs.remove(_cacheKey);
+    await prefs.remove(_cacheTimestampKey);
+    await prefs.setDouble(_cacheKwpKey, kwp);
   }
 
   Future<bool> _isCacheValid() async {
@@ -81,6 +91,7 @@ class SolarForecastService {
     double? kwp,
     bool forceRefresh = false,
   }) async {
+    await _dropCacheOfOtherSize(kwp ?? defaultKwp);
     if (!forceRefresh && await _isCacheValid()) {
       final cachedData = await _getCachedData();
       if (cachedData != null) {

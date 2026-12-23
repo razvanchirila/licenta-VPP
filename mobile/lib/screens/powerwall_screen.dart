@@ -246,8 +246,8 @@ class _PowerwallScreenState extends State<PowerwallScreen> {
     final gridKw = step?.gridKw ?? 0.0;
     final neighbourKw = step != null && step.p2pEnabled ? step.p2pKw : null;
     final solarKw = step?.pvKw ?? 0.0;
-    final homeKw = step?.loadKw ?? house.currentConsumptionKw;
-    final rising = prices?.isRising(PriceSeries.import) ?? false;
+    final homeKw = step?.servedKw ?? house.currentConsumptionKw;
+    final priceChange = prices?.change(PriceSeries.import) ?? 0.0;
 
     return Stack(
       children: [
@@ -270,9 +270,10 @@ class _PowerwallScreenState extends State<PowerwallScreen> {
               Expanded(
                 child: _section(
                   'house',
-                  (image, batteryKw, percent, gridKw, neighbourKw, solarKw, homeKw),
+                  (image, house.hasBattery, batteryKw, percent, gridKw, neighbourKw, solarKw, homeKw),
                   () => HouseSection(
                     houseImage: image,
+                    hasBattery: house.hasBattery,
                     batteryPower: batteryKw,
                     powerwallPercentage: percent,
                     gridPower: gridKw,
@@ -292,25 +293,26 @@ class _PowerwallScreenState extends State<PowerwallScreen> {
           bottom: OverlayBottomMenu.collapsedHeight(insets.bottom) + _stackGap,
           child: _section(
             'stack',
-            (house.battery, house.batteryPercent, homeKw, price, rising),
+            (house.battery, house.batteryPercent, homeKw, price, priceChange),
             () => RepaintBoundary(
               child: SmartStack(
                 battery: house.battery,
                 batteryPercent: house.batteryPercent,
                 currentConsumptionKw: homeKw,
                 pricePerKwh: price,
-                isPriceRising: rising,
+                priceChange: priceChange,
                 onPriceTap: () => _push(const TradingScreen()),
               ),
             ),
           ),
         ),
         const Positioned(left: 0, right: 0, bottom: 0, child: RepaintBoundary(child: OverlayBottomMenu())),
-        Positioned(
-          right: 80,
-          top: 8 + top,
-          child: SolarForecastButton(onTap: () => _push(const SolarForecastScreen())),
-        ),
+        if (house.hasPv)
+          Positioned(
+            right: 80,
+            top: 8 + top,
+            child: SolarForecastButton(onTap: () => _push(SolarForecastScreen(kwp: house.pvCapacityKw))),
+          ),
         if (step != null) Positioned(left: 24, top: 60 + top, child: SimTimeChip(time: prices?.current?.timestamp)),
       ],
     );

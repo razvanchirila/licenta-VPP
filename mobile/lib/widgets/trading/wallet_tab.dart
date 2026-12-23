@@ -13,6 +13,7 @@ class WalletTab extends StatelessWidget {
   final List<WalletTx> transactions;
   final Future<void> Function() onRefresh;
   final VoidCallback onTransfer;
+  final VoidCallback onTopUp;
 
   const WalletTab({
     super.key,
@@ -21,6 +22,7 @@ class WalletTab extends StatelessWidget {
     required this.transactions,
     required this.onRefresh,
     required this.onTransfer,
+    required this.onTopUp,
   });
 
   @override
@@ -36,20 +38,9 @@ class WalletTab extends StatelessWidget {
           children: [
             _WalletCard(wallet: wallet),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onTransfer,
-                icon: const Icon(Icons.hub_rounded, size: 18),
-                label: const Text('Transferă energie în rezerva VPP'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: BorderSide(color: AppColors.tradingAccent.withValues(alpha: 0.5)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ),
+            _action('Alimentează portofelul', Icons.add_card_rounded, onTopUp),
+            const SizedBox(height: 8),
+            _action('Transferă energie în rezerva VPP', Icons.hub_rounded, onTransfer),
             const SizedBox(height: 24),
             _TradingStatsCard(stats: stats),
             const SizedBox(height: 24),
@@ -68,6 +59,21 @@ class WalletTab extends StatelessWidget {
       ),
     );
   }
+
+  Widget _action(String label, IconData icon, VoidCallback onPressed) => SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 18),
+          label: Text(label),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: BorderSide(color: AppColors.tradingAccent.withValues(alpha: 0.5)),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      );
 }
 
 class _WalletCard extends StatelessWidget {

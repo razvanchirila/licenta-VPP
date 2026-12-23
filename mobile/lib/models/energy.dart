@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter_interface/models/json_utils.dart';
 
-/// One point of `/api/me/energy/chart` (kW averaged over the interval).
+/// One point of `/api/me/energy/chart` (kW averaged over the interval). The backend splits every step by source;
+/// from averages it could no longer be told whether the battery charged from the panels or from the grid.
 class EnergyPoint {
   final DateTime time;
   final double solar;
@@ -10,8 +11,11 @@ class EnergyPoint {
   final double battery; // > 0 charging
   final double grid; // > 0 import
   final double p2p; // > 0 buying
+  final double solarToLoad;
   final double solarToBattery;
+  final double solarToNeighbours;
   final double batteryToLoad;
+  final double neighboursToLoad;
   final double gridToLoad;
   final double solarToGrid;
   final double socKwh;
@@ -24,8 +28,11 @@ class EnergyPoint {
     required this.battery,
     required this.grid,
     required this.p2p,
+    required this.solarToLoad,
     required this.solarToBattery,
+    required this.solarToNeighbours,
     required this.batteryToLoad,
+    required this.neighboursToLoad,
     required this.gridToLoad,
     required this.solarToGrid,
     required this.socKwh,
@@ -42,23 +49,16 @@ class EnergyPoint {
       battery: asDouble(j['battery']),
       grid: asDouble(j['grid']),
       p2p: asDouble(j['p2p']),
+      solarToLoad: asDouble(j['solar_to_load']),
       solarToBattery: asDouble(j['solar_to_battery']),
+      solarToNeighbours: asDouble(j['solar_to_neighbours']),
       batteryToLoad: asDouble(j['battery_to_load']),
+      neighboursToLoad: asDouble(j['neighbours_to_load']),
       gridToLoad: asDouble(j['grid_to_load']),
       solarToGrid: asDouble(j['solar_to_grid']),
       socKwh: asDouble(j['soc_kwh']),
       priceImport: asDouble(j['price_import']),
     );
-  }
-
-  double get p2pBuy => math.max(0.0, p2p);
-  double get p2pSell => math.max(0.0, -p2p);
-
-  /// Solar used directly by the load: production minus what was stored,
-  /// exported or sold, never above consumption.
-  double get solarToLoad {
-    final rest = solar - solarToBattery - solarToGrid - p2pSell;
-    return rest.clamp(0.0, math.max(0.0, consumption));
   }
 }
 
