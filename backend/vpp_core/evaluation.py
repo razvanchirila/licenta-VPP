@@ -48,8 +48,8 @@ PEAK_COST = 6.0
 TS_SEASON, TS_SEED, TS_DAYS = "iarna", 42, 2   # the time-series plot
 
 METRICS = (
-    "cost_lei", "import_kwh", "export_kwh", "p2p_kwh", "curtail_kwh", "shed_kwh",
-    "battery_loss_kwh", "soc_delta_kwh", "peak_import_kw", "peak_export_kw", "scr", "ssr",
+    "cost_adjusted_lei", "cost_lei", "import_kwh", "export_kwh", "p2p_kwh", "curtail_kwh", "shed_kwh",
+    "discharge_kwh", "battery_loss_kwh", "soc_delta_kwh", "peak_import_kw", "peak_export_kw", "scr", "ssr",
 )
 
 
@@ -91,7 +91,7 @@ def run_one(task: tuple[str, int, str, int, float, bool, float | None, int]) -> 
 def _describe(result: dict) -> str:
     m = result["metrics"]
     return (f"{m['season']:<10} seed {m['seed']:<3} {m['controller']:<15} "
-            f"cost {m['cost_lei']:8.1f} lei  varf {m['peak_import_kw']:5.1f} kW  ({m['runtime_s']:.1f} s)")
+            f"cost {m['cost_adjusted_lei']:8.1f} lei  varf {m['peak_import_kw']:5.1f} kW  ({m['runtime_s']:.1f} s)")
 
 
 def run_all(n_seeds: int, n_days: int, dt_h: float, workers: int | None,
@@ -164,7 +164,7 @@ def _mean_std(stats: dict, metric: str, fmt: str) -> str:
 def print_summary(summary: dict) -> None:
     print(f"\n{'anotimp':<10} {'strategie':<40} {'cost [lei]':>16} {'SSR':>14} {'SCR':>14} {'varf import [kW]':>18}")
     for (season, controller), stats in summary.items():
-        print(f"{season:<10} {LABELS[controller]:<40} {_mean_std(stats, 'cost_lei', '6.1f'):>16} "
+        print(f"{season:<10} {LABELS[controller]:<40} {_mean_std(stats, 'cost_adjusted_lei', '6.1f'):>16} "
               f"{_mean_std(stats, 'ssr', '4.2f'):>14} "
               f"{_mean_std(stats, 'scr', '4.2f'):>14} {_mean_std(stats, 'peak_import_kw', '5.1f'):>18}")
 
@@ -224,9 +224,9 @@ def timeseries_plot(results: list[dict], dt_h: float, path: Path, real: bool = F
 
 def make_charts(summary: dict, results: list[dict], n_days: int, dt_h: float, out: Path, real: bool = False,
                 price_year: int = ds.DEFAULT_PRICE_YEAR) -> None:
-    grouped_bar(summary, "cost_lei", f"Cost [lei / {n_days} zile]", out / "cost.png")
-    grouped_bar(summary, "ssr", "Autarhie (SSR) [%]", out / "ssr.png", scale=100)
-    grouped_bar(summary, "scr", "Autoconsum (SCR) [%]", out / "scr.png", scale=100)
+    grouped_bar(summary, "cost_adjusted_lei", f"Cost [lei / {n_days} zile]", out / "cost.png")
+    grouped_bar(summary, "ssr", "Consum acoperit din PV (SSR) [%]", out / "ssr.png", scale=100)
+    grouped_bar(summary, "scr", "PV folosit în comunitate (SCR) [%]", out / "scr.png", scale=100)
     grouped_bar(summary, "peak_import_kw", "Vârf import [kW]", out / "varf_import.png")
     grouped_bar(summary, "curtail_kwh", "Energie PV limitată [kWh]", out / "curtailment.png")
     timeseries_plot(results, dt_h, out / "serie_timp_iarna.png", real, price_year)

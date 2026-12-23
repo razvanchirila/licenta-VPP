@@ -35,7 +35,7 @@ SOC_MARGIN = 1e-4  # kWh kept away from the SOC limits, absorbs solver tolerance
 class LPWeights:
     """Objective coefficients, lei/kWh unless stated."""
 
-    deg_cost: float = 0.20   # battery wear per kWh of throughput (Deye SE-F16 warranty); see backend/data/README.md
+    deg_cost: float = 0.20   # battery wear per kWh discharged (Deye SE-F16 warranty); see backend/data/README.md
     voll: float = 10.0       # value of lost load
     eps: float = 1e-4        # tie-breaker against pointless curtailment / P2P circulation
     peak_cost: float = 0.0   # lei/kW on the maximum community import (0 = off)
@@ -160,7 +160,7 @@ def _add_flow_variables(
     return {
         "imp": builder.add_vars(shape, 0, INF, cost_import),
         "exp": builder.add_vars(shape, 0, INF, -cost_export),
-        "ch": builder.add_vars(shape, 0, battery.p_ch_max, weights.deg_cost * dt_h),
+        "ch": builder.add_vars(shape, 0, battery.p_ch_max),
         "dis": builder.add_vars(shape, 0, battery.p_dis_max, weights.deg_cost * dt_h),
         "curtail": builder.add_vars(shape, 0, pv, weights.eps * dt_h),
         "shed": builder.add_vars(shape, 0, load, weights.voll * dt_h),

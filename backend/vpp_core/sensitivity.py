@@ -58,7 +58,7 @@ FORECAST_VARIANTS = {   # key -> chart label; each is VPP optimizat (MPC) with o
     "fara_intarziere": "fără întârziere (vede pasul curent)",
     "baterie_fixa": "bateria ține planul, rețeaua preia eroarea",
 }
-DEG_COSTS = (0.0, 0.05, 0.12, 0.20, 0.30, 0.45)                         # lei/kWh of battery throughput
+DEG_COSTS = (0.0, 0.05, 0.12, 0.20, 0.30, 0.45)                         # lei per kWh discharged
 DEG_DEYE = {0.12: "SE-F16 din cicluri", 0.20: "SE-F16 din garanție (valoarea folosită)"}
 SCALE_SIZES = (10, 20, 40, 80, 100, 200)
 SCALE_SINGLE_SEED_FROM = 80                                             # one seed for the big communities
@@ -105,7 +105,8 @@ def run_and_measure(community: CommunityParams, season: str, seed: int, controll
     usable_kwh = sum(h.battery.usable_kwh for h in community.houses if h.battery)
     discharged_kwh = float(result.flows["dis"].sum() * scenario.dt_h)
     return {
-        "cost_lei": m["cost_lei"], "ssr": m["ssr"], "peak_import_kw": m["peak_import_kw"], "p2p_kwh": m["p2p_kwh"],
+        "cost_adjusted_lei": m["cost_adjusted_lei"], "ssr": m["ssr"],
+        "peak_import_kw": m["peak_import_kw"], "p2p_kwh": m["p2p_kwh"],
         "throughput_kwh": float(result.flows["ch"].sum() * scenario.dt_h),
         "cycles_per_day": discharged_kwh / usable_kwh / m["days"] if usable_kwh else 0.0,
         "wall_s": wall_s,
@@ -119,7 +120,7 @@ def _row(task: dict, metrics: dict) -> dict:
 def _describe(row: dict) -> str:
     fields = " ".join(f"{k}={v}" for k, v in row.items()
                       if k in ("season", "seed", "controller", "variant", "deg_cost", "p2p", "n_houses"))
-    return f"{fields:<55} cost {row['cost_lei']:8.1f} lei  ({row['wall_s']:.1f} s)"
+    return f"{fields:<55} cost {row['cost_adjusted_lei']:8.1f} lei  ({row['wall_s']:.1f} s)"
 
 
 def _select(rows: list[dict], **filters) -> list[dict]:
@@ -192,8 +193,8 @@ def _extra_vs_lp(rows: list[dict], season: str, **filters) -> tuple[float, float
     """Cost above the perfect-foresight LP of the same seed (the seed spread is ~100 lei, the effect much less)."""
     diffs = []
     for seed in sorted({r["seed"] for r in rows}):
-        lp = _select(rows, season=season, seed=seed, controller="optim_lp")[0]["cost_lei"]
-        diffs.append(_select(rows, season=season, seed=seed, **filters)[0]["cost_lei"] - lp)
+        lp = _select(rows, season=season, seed=seed, controller="optim_lp")[0]["cost_adjusted_lei"]
+        diffs.append(_select(rows, season=season, seed=seed, **filters)[0]["cost_adjusted_lei"] - lp)
     return float(np.mean(diffs)), float(np.std(diffs, ddof=1)) if len(diffs) > 1 else 0.0
 
 
@@ -243,7 +244,7 @@ def deg_run_one(task: dict) -> dict:
 def deg_chart(rows: list[dict], s: Settings, path: Path) -> None:
     plt = plot_style()
     fig, axes = plt.subplots(2, 2, figsize=(8, 6), sharex=True)
-    panels = (("cost_lei", f"Cost [lei / {s.n_days} zile]"),
+    panels = (("cost_adjusted_lei", f"Cost [lei / {s.n_days} zile]"),
               ("throughput_kwh", f"Energie încărcată [kWh / {s.n_days} zile]"))
     for row_axes, season in zip(axes, TWO_SEASONS, strict=True):
         for ax, (metric, label) in zip(row_axes, panels, strict=True):
@@ -256,7 +257,7 @@ def deg_chart(rows: list[dict], s: Settings, path: Path) -> None:
             ax.set_title(f"{SEASON_LABELS[season]}: {label}", fontsize=10, color=INK, loc="left")
             ax.set_xticks(DEG_COSTS, [f"{d:g}" for d in DEG_COSTS])
     for ax in axes[1]:
-        ax.set_xlabel("Cost de degradare a bateriei [lei/kWh]")
+        ax.set_xlabel("Uzura bateriei [lei/kWh descărcat]")
     axes[0, 0].legend(loc="upper left", fontsize=7)
     fig.suptitle("(a) cost net, (b) energie încărcată în baterii; medie ± abatere standard pe seed-uri; "
                  "liniile verticale: estimările Deye SE-F16", fontsize=9, color=MUTED, x=0.01, ha="left")
@@ -286,7 +287,8 @@ def p2p_chart(rows: list[dict], s: Settings, path: Path) -> None:
     seasons = [key for key, _, _ in SEASONS if _select(rows, season=key)]
     x, width = np.arange(len(seasons)), 0.8 / (2 * len(CONTROLLERS))
     for ax, (metric, label, scale) in zip(
-        axes, (("cost_lei", f"Cost [lei / {s.n_days} zile]", 1.0), ("ssr", "Autarhie (SSR) [%]", 100.0)), strict=True
+        axes, (("cost_adjusted_lei", f"Cost [lei / {s.n_days} zile]", 1.0),
+               ("ssr", "Consum acoperit din PV (SSR) [%]", 100.0)), strict=True
     ):
         for j, name in enumerate(CONTROLLERS):
             for k, p2p in enumerate((1, 0)):
@@ -323,7 +325,7 @@ def scale_run_one(task: dict) -> dict:
     s, n = task["settings"], task["n_houses"]
     controller = make_controller(task["controller"], task["seed"], s.deg_cost)
     metrics = run_and_measure(random_community(n, task["seed"]), task["season"], task["seed"], controller, s)
-    return _row(task, {**metrics, "cost_per_house": metrics["cost_lei"] / n})
+    return _row(task, {**metrics, "cost_per_house": metrics["cost_adjusted_lei"] / n})
 
 
 def scale_chart(rows: list[dict], s: Settings, path: Path) -> None:
@@ -375,17 +377,19 @@ def _order(row: dict) -> tuple:
 
 STUDIES = {
     "forecast": Study(forecast_tasks, forecast_run_one, forecast_chart,
-                      ("season", "seed", "controller", "variant", "cost_lei", "ssr", "peak_import_kw"),
+                      ("season", "seed", "controller", "variant", "cost_adjusted_lei", "ssr", "peak_import_kw"),
                       lambda r: (season_index(r["season"]), r["seed"], _variant_order(r))),
     "deg": Study(deg_tasks, deg_run_one, deg_chart,
-                 ("season", "seed", "controller", "deg_cost", "cost_lei", "throughput_kwh", "cycles_per_day", "ssr",
+                 ("season", "seed", "controller", "deg_cost", "cost_adjusted_lei", "throughput_kwh", "cycles_per_day",
+                  "ssr",
                   "peak_import_kw"),
                  lambda r: (*_order(r), r["deg_cost"])),
     "p2p": Study(p2p_tasks, p2p_run_one, p2p_chart,
-                 ("season", "seed", "controller", "p2p", "cost_lei", "ssr", "p2p_kwh", "peak_import_kw"),
+                 ("season", "seed", "controller", "p2p", "cost_adjusted_lei", "ssr", "p2p_kwh", "peak_import_kw"),
                  lambda r: (*_order(r), -r["p2p"])),
     "scale": Study(scale_tasks, scale_run_one, scale_chart,
-                   ("n_houses", "seed", "controller", "cost_lei", "cost_per_house", "ssr", "peak_import_kw", "p2p_kwh",
+                   ("n_houses", "seed", "controller", "cost_adjusted_lei", "cost_per_house", "ssr", "peak_import_kw",
+                    "p2p_kwh",
                     "wall_s"),
                    lambda r: (r["n_houses"], r["seed"], CONTROLLERS.index(r["controller"]))),
 }
@@ -413,8 +417,9 @@ def print_means(name: str, rows: list[dict]) -> None:
     """Mean over seeds of the study's main metrics, one line per setting."""
     group = {"forecast": ("season", "controller", "variant"), "deg": ("season", "controller", "deg_cost"),
              "p2p": ("season", "controller", "p2p"), "scale": ("n_houses", "controller")}[name]
-    metrics = {"forecast": ("cost_lei", "ssr"), "deg": ("cost_lei", "throughput_kwh", "cycles_per_day"),
-               "p2p": ("cost_lei", "ssr", "p2p_kwh"), "scale": ("cost_per_house", "ssr", "wall_s")}[name]
+    metrics = {"forecast": ("cost_adjusted_lei", "ssr"),
+               "deg": ("cost_adjusted_lei", "throughput_kwh", "cycles_per_day"),
+               "p2p": ("cost_adjusted_lei", "ssr", "p2p_kwh"), "scale": ("cost_per_house", "ssr", "wall_s")}[name]
     print(f"\n{name}: " + "  ".join(f"{m}" for m in metrics))
     seen = []
     for row in rows:

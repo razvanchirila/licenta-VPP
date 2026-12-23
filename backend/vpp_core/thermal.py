@@ -27,6 +27,8 @@ from datetime import date, timedelta
 
 import numpy as np
 
+from vpp_core import data_sources as ds
+
 ROLES = {"pompa de caldura": "pompa", "radiator electric": "radiator", "aer conditionat": "ac", "boiler": "boiler"}
 OUTDOOR_DEVICES = ("masina electrica",)
 IZOLATII = ("noua", "medie", "veche")
@@ -86,7 +88,7 @@ def cop(temp_out_c: np.ndarray | float) -> np.ndarray:
 
 def away(day: date, hours: np.ndarray, acasa_ziua: bool) -> np.ndarray:
     """(steps,) True while nobody is home: 8-16 on workdays, unless someone stays home."""
-    if acasa_ziua or day.weekday() >= 5:
+    if acasa_ziua or ds.is_free_day(day):
         return np.zeros(len(hours), dtype=bool)
     return (hours >= 8) & (hours < 16)
 

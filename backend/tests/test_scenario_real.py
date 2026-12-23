@@ -16,7 +16,7 @@ from vpp_core.scenario_real import (
     VAT,
     generate_scenario_real,
     repeat_hourly,
-    resample_hourly,
+    sample_points,
 )
 from vpp_core.simulator import simulate
 
@@ -111,14 +111,18 @@ def test_day_type():
 
 # ----------------------------------------------------------------------------- resampling
 
-def test_resample_hourly_preserves_energy_and_is_smooth():
+def test_sample_points_goes_through_the_values_and_keeps_the_energy_at_any_step():
     x = np.random.default_rng(0).uniform(0, 1, (3, 24))
-    y = resample_hourly(x, 0.25)
-    assert y.shape == (3 * 96,)
-    assert np.allclose(y.reshape(-1, 4).mean(axis=1), x.ravel())
-    assert (y >= 0).all()
-    assert np.allclose(resample_hourly(x, 1.0), x.ravel())
-    assert np.allclose(resample_hourly(x, 2.0), x.reshape(-1, 2).mean(axis=1))
+    fine = sample_points(x, 1 / 60)
+    assert np.allclose(fine[10::60], x.ravel(), atol=0.02)          # the minute after HH:10
+    for dt_h in (1 / 12, 0.25, 1.0, 2.0):
+        steps = sample_points(x, dt_h)
+        assert steps.shape == (round(72 / dt_h),) and (steps >= 0).all()
+        assert steps.sum() * dt_h == pytest.approx(fine.sum() / 60)
+
+
+def test_repeat_hourly():
+    x = np.random.default_rng(0).uniform(0, 1, (3, 24))
     assert np.allclose(repeat_hourly(x, 0.5), np.repeat(x.ravel(), 2))
 
 
