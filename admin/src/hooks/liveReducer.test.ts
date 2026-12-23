@@ -94,6 +94,16 @@ describe('liveReducer', () => {
     expect(state.trades).toHaveLength(1)
   })
 
+  it('starts over when a pushed step goes back, even inside the day on screen', () => {
+    const status = { sim_time: '00:15' } as SimStatus
+    let state = liveReducer(initialLiveState, {
+      type: 'history',
+      steps: [step(0, '2026-10-05T00:00:00'), step(1, '2026-10-05T00:15:00'), step(2, '2026-10-05T00:30:00')],
+    })
+    state = liveReducer(state, { type: 'step', step: step(1, '2026-10-05T00:15:00'), status })
+    expect(steps(state.day)).toEqual([1])
+  })
+
   it('stores the status that comes with a step and clears everything on reset', () => {
     const status = { sim_time: '12:15' } as SimStatus
     let state = liveReducer(initialLiveState, {
